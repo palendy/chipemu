@@ -1,0 +1,45 @@
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    console: RS3100 bring-up CHIPID=0x31000A01
+PASS test_1_console.py::test_banner_with_chipid (6.8s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    divisor 27 -> 115741 baud (+0.47 %), LCR 0x03, CHIPID read 0x31000A01
+PASS test_1_console.py::test_baud_rate_and_chipid_source (6.9s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    D1 toggles=6 first six=[1, 0, 1, 0, 1, 0] 5 periods=0.056s (programmed 0.100s)
+PASS test_2_timer.py::test_timer0_irq_blinks_d1 (6.7s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    console: EEPROM NACK
+PASS test_3_eeprom.py::test_missing_eeprom_is_reported (6.3s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    console: EEPROM A45BC23D MISMATCH
+PASS test_3_eeprom.py::test_read_back_comes_from_the_device (6.2s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    console: EEPROM A55AC33C OK  mem[0x0100..]=a55ac33c write cycles=1 address polls refused=10
+PASS test_3_eeprom.py::test_write_4_bytes_and_read_back (6.1s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    console: I2C 0x51 NACK  addresses on the bus: ['0x50', '0x51']
+PASS test_4_nack.py::test_0x51_does_not_answer (6.4s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    console: I2C 0x51 ACK  U8 saw [('start', 'W'), ('stop', None)]
+PASS test_4_nack.py::test_a_fitted_u8_is_detected (6.3s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    console: JEDEC C22018 UNEXPECTED
+PASS test_5_flash.py::test_id_comes_from_the_flash (6.2s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    console: JEDEC EF4018 OK  commands=[('cmd', 159)] CS# low 1x, bytes with CS# high=0
+PASS test_5_flash.py::test_jedec_id (6.5s)
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+Starting emulation...
+    425 register accesses traced, 0 unmodelled, 0 with the clock off; OE=0x10f SPCR=0x42 timer period=1000000 clocks; trace: /tmp/claude-0/acc-rs3100/firmware/bringup/evidence/trace.log
+PASS test_6_rules.py::test_no_unmodelled_access_and_rtl_enable_rules (7.0s)
+11 passed

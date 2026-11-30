@@ -51,21 +51,22 @@ chip.yaml의 `rtl:` 절에 RTL을 어떻게 구동할지 적습니다. 형식은
 
 [`examples/rtl/rs3100`](../../examples/rtl/rs3100/)은 RTL과 보드 문서만 있는 Cortex-M3 칩입니다.
 구성은 OpenCores uart16550, i2c, simple_spi, gpio와 자체 sysctrl, 타이머, 인터커넥트입니다.
+[정문 모드 실증](../../examples/acceptance/rs3100/README.md)에서 새 세션이 이 RTL로 칩, 펌웨어,
+테스트 11개를 만들었고, 11개 모두 MATCH입니다.
 
-첫 대조에서 데이터시트 없이는 알기 어려운 차이 두 가지가 나왔습니다.
+대조 과정에서 데이터시트 없이는 알기 어려운 i2c 코어의 동작 세 가지가 드러났고, 모두 모델에 들어갔습니다.
 
-1. **I2C SR.BUSY:** RTL은 START부터 STOP까지 BUSY를 1로 보여 주는데, 에뮬레이터에는 이 비트가 없었습니다.
-   새 역할 `bus_busy`로 모델에 넣었습니다.
-2. **STOP 뒤 RXACK:** 이 i2c 코어는 버스에 STOP이 나오면 RXACK를 0으로 지웁니다.
-   - 그래서 STA|WR|STO를 한 번에 보내고 RXACK를 읽는 펌웨어는 실리콘에서 응답 없는 장치도 ACK로 봅니다.
-   - 에뮬레이터는 NACK을 보여 줘서 이 버그를 숨기고 있었습니다.
-   - 옵션 `stop_clears_nack`로 에뮬레이터를 RTL처럼 바꿨고, 이제 옛 펌웨어는 에뮬레이터에서도 "0x51 ACK"를 찍습니다.
-   - 펌웨어는 STOP 전에 RXACK를 읽도록 고쳤습니다.
+1. **SR.BUSY:** START부터 STOP까지 1입니다. `bus_busy` 역할로 넣었습니다.
+2. **STOP 뒤 RXACK:** 버스에 STOP이 나오면 RXACK가 0이 됩니다.
+   - STA|WR|STO를 한 번에 보내고 RXACK를 읽는 펌웨어는 실리콘에서 응답 없는 장치도 ACK로 봅니다.
+   - `stop_clears_nack`를 켜면 그 펌웨어가 에뮬레이터에서도 "ACK"를 찍습니다.
+   - 펌웨어는 STOP 전에 RXACK를 읽어야 합니다.
+3. **읽기 뒤 RXACK:** 읽기 명령 뒤 RXACK는 마스터가 보낸 ACK 비트(CR.ACK)입니다.
+   `read_sets_nack`과 `send_nack: CR.ACK`로 넣었습니다.
 
-고친 뒤의 결과는 다음과 같습니다.
+이 설정을 모은 것이 [ip-library/opencores/i2c_master.yaml](../../ip-library/opencores/i2c_master.yaml)입니다.
 
 ```
-MATCH test_dev__test_all: 208 reads (114 at once, 94 after waiting, 0 not compared, 0 mismatched;
-  33976 polling re-reads folded), 200 writes, irq 124/124, i2c 19/19, spi 4/4, uart_tx 1/1,
-  uart_rx 3/3, gpio 9/9
+MATCH test_3_eeprom__test_write_4_bytes_and_read_back: 129 reads (31 at once, 98 after waiting,
+  0 not compared, 0 mismatched; ...), 123 writes, i2c 34/34, uart_tx 1/1, gpio 1/1
 ```

@@ -196,7 +196,7 @@ class Emulator:
 
     def _host_models(self, emu):
         from . import models
-        self.host_ctx = models.HostContext(self.devices, self.bridge.notify)
+        self.host_ctx = models.HostContext(self.devices, self.bridge.notify, bus=self.bridge.handle)
         for p in emu["peripherals"]:
             if p["model"] == "host":
                 hm = models.create(p, self.host_ctx, project_dir=os.getcwd())

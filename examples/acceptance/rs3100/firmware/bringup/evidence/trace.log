@@ -1,0 +1,438 @@
+15:32:05.9627 [INFO] Loaded monitor commands from: /opt/renode-dl/renode_1.15.3-dotnet_portable/scripts/monitor.py
+15:32:05.9678 [WARNING] On dotnet configuration option "collapse-repeated-log-entries" is not supported in console mode on unix-like system. It will be set to false.
+Renode, version 1.15.3.15131 (03756cb5-202409171022)
+
+(monitor) include @/tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+15:32:06.0700 [INFO] Including script: /tmp/claude-0/acc-rs3100/firmware/bringup/build/eac/renode/run.resc
+15:32:08.7022 [INFO] System bus created.
+Starting emulation...
+15:32:10.6968 [INFO] cpu: Setting initial values: PC = 0xC5, SP = 0x20010000.
+15:32:10.7001 [INFO] rs3100: Machine started.
+[eac] SYSCTRL R CLKEN      = 0x00000010
+[eac] SYSCTRL W CLKEN      <- 0x0000001f
+[eac] SYSCTRL R CLKRDY     = 0x0000001f
+[eac] UART0 W LCR        <- 0x00000080
+[eac] UART0 W DLL        <- 0x0000001b
+[eac] UART0 W DLM        <- 0x00000000
+[eac] UART0 W LCR        <- 0x00000003
+[eac] UART0 W IER        <- 0x00000000
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000052
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000053
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000033
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000062
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000072
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000069
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000006e
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000067
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000002d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000075
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000070
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000043
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000048
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000049
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000050
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000049
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000044
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000003d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000078
+[eac] SYSCTRL R CHIPID     = 0x31000a01
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000033
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000041
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000a
+[eac] GPIO0 W OUT        <- 0x00000100
+[eac] GPIO0 OUT 0x00000000 -> 0x00000100
+[eac] GPIO0 W OE         <- 0x0000010f
+[eac] I2C0 W +0x008 <- 0x00000000 (host)
+[eac] I2C0 W +0x000 <- 0x00000063 (host)
+[eac] I2C0 W +0x004 <- 0x00000000 (host)
+[eac] I2C0 W +0x008 <- 0x00000080 (host)
+[eac] SPI0 W SPER       <- 0x00000000
+[eac] SPI0 W SPCR       <- 0x00000042
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000042 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x00000001 (host)
+[eac] I2C0 W +0x010 <- 0x00000010 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x00000000 (host)
+[eac] I2C0 W +0x010 <- 0x00000010 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x000000a5 (host)
+[eac] I2C0 W +0x010 <- 0x00000010 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x0000005a (host)
+[eac] I2C0 W +0x010 <- 0x00000010 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x000000c3 (host)
+[eac] I2C0 W +0x010 <- 0x00000010 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x0000003c (host)
+[eac] I2C0 W +0x010 <- 0x00000010 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+(rs3100) [eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] I2C0 W +0x00c <- 0x000000a0 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x00000001 (host)
+[eac] I2C0 W +0x010 <- 0x00000010 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x00000000 (host)
+[eac] I2C0 W +0x010 <- 0x00000010 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x00c <- 0x000000a1 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 W +0x010 <- 0x00000020 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 R +0x00c = 0x000000a5 (host)
+[eac] I2C0 W +0x010 <- 0x00000020 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 R +0x00c = 0x0000005a (host)
+[eac] I2C0 W +0x010 <- 0x00000020 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x00000041 (host)
+[eac] I2C0 R +0x00c = 0x000000c3 (host)
+[eac] I2C0 W +0x010 <- 0x00000028 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x00c = 0x0000003c (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000045
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000045
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000050
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000052
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004f
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000041
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000035
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000035
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000041
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000043
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000033
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000033
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000043
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004f
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004b
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000a
+[eac] I2C0 W +0x00c <- 0x000000a2 (host)
+[eac] I2C0 W +0x010 <- 0x00000090 (host)
+[eac] I2C0 R +0x010 = 0x00000043 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 W +0x010 <- 0x00000040 (host)
+[eac] I2C0 R +0x010 = 0x000000c1 (host)
+[eac] I2C0 R +0x010 = 0x00000001 (host)
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000049
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000032
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000043
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000078
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000035
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004e
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000041
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000043
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004b
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000a
+[eac] GPIO0 R OUT        = 0x00000100
+[eac] GPIO0 W OUT        <- 0x00000000
+[eac] GPIO0 OUT 0x00000100 -> 0x00000000
+[eac] SPI0 W SPDR       <- 0x0000009f
+[eac] SPI0 R SPSR       = 0x00000084
+[eac] SPI0 R SPDR       = 0x000000ff
+[eac] SPI0 W SPSR       <- 0x00000080
+[eac] SPI0 W SPDR       <- 0x00000000
+[eac] SPI0 R SPSR       = 0x00000084
+[eac] SPI0 R SPDR       = 0x000000ef
+[eac] SPI0 W SPSR       <- 0x00000080
+[eac] SPI0 W SPDR       <- 0x00000000
+[eac] SPI0 R SPSR       = 0x00000084
+[eac] SPI0 R SPDR       = 0x00000040
+[eac] SPI0 W SPSR       <- 0x00000080
+[eac] SPI0 W SPDR       <- 0x00000000
+[eac] SPI0 R SPSR       = 0x00000084
+[eac] SPI0 R SPDR       = 0x00000018
+[eac] SPI0 W SPSR       <- 0x00000080
+[eac] GPIO0 R OUT        = 0x00000000
+[eac] GPIO0 W OUT        <- 0x00000100
+[eac] GPIO0 OUT 0x00000000 -> 0x00000100
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004a
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000045
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000044
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000045
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000043
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000045
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000046
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000034
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000038
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004f
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004b
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000a
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000054
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000049
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000004d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000045
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000052
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000032
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000006d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000073
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000a
+[eac] TIMER0 W LOAD       <- 0x00004e1f
+[eac] TIMER0 W CTRL       <- 0x00003107
+[eac] TIMER0 timer period elapsed
+[eac] TIMER0 W INTCLR     <- 0x00000001
+[eac] GPIO0 R OUT        = 0x00000100
+[eac] GPIO0 W OUT        <- 0x00000101
+[eac] GPIO0 OUT 0x00000100 -> 0x00000101
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000074
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000069
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000063
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000006b
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000003d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000044
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000003d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000a
+[eac] TIMER0 timer period elapsed
+[eac] TIMER0 W INTCLR     <- 0x00000001
+[eac] GPIO0 R OUT        = 0x00000101
+[eac] GPIO0 W OUT        <- 0x00000100
+[eac] GPIO0 OUT 0x00000101 -> 0x00000100
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000074
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000069
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000063
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000006b
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000003d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000032
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000020
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000044
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000031
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000003d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x00000030
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000d
+[eac] UART0 R LSR        = 0x00000060
+[eac] UART0 W THR        <- 0x0000000a
+15:32:10.8885 [INFO] rs3100: Machine paused.
+15:32:10.9333 [INFO] rs3100: Disposed.

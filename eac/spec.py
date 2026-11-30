@@ -340,6 +340,9 @@ def _normalise_periph(p, family, cpu, rep):
             op["oneshot_clears_enable"] = True
     if model == "i2c" and p.get("address_in_tx"):
         op["address_in_tx"] = True
+    if model == "i2c" and p.get("read_sets_nack"):
+        # OpenCores i2c: after RD, SR.RXACK shows the ACK bit the master sent (CR.ACK)
+        op["read_sets_nack"] = True
     if model == "i2c" and p.get("stop_clears_nack"):
         # e.g. OpenCores i2c with slave mode: any START/STOP on the bus resets
         # the byte controller, so SR.RXACK reads 0 after a STOP
@@ -537,6 +540,8 @@ def _normalise_periph(p, family, cpu, rep):
     req, rec, _ = MODELS[model]
     if model == "i2c" and op.get("address_in_tx"):
         req = tuple(r for r in req if r != "addr")     # the address is the first TX byte
+    if model == "i2c" and op.get("read_sets_nack"):
+        req = tuple(req) + ("send_nack", "nack")
     for role in req:
         if role not in bind:
             rep.errors.append(f"{where}: model {model} needs role {role!r}")

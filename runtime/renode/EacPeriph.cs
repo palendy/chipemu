@@ -242,6 +242,7 @@ namespace Antmicro.Renode.Peripherals.Eac
             "xfer_done", "cmd_done",
             "prescale",
             "bus_busy",
+            "send_nack",
         };
 
         void Load(string specPath, string name)
@@ -338,6 +339,7 @@ namespace Antmicro.Renode.Peripherals.Eac
             oneshotClearsEnable = p.TryGetProperty("oneshot_clears_enable", out var oc) && oc.GetBoolean();
             addressInTx = p.TryGetProperty("address_in_tx", out var at) && at.GetBoolean();
             stopClearsNack = p.TryGetProperty("stop_clears_nack", out var scn) && scn.GetBoolean();
+            readSetsNack = p.TryGetProperty("read_sets_nack", out var rsn) && rsn.GetBoolean();
             regShift = p.TryGetProperty("reg_shift", out var rs) ? rs.GetInt32() : 0;
         }
 
@@ -527,6 +529,10 @@ namespace Antmicro.Renode.Peripherals.Eac
         {
             var any = false;
             var addrPhase = false;
+            if(Bound("enable") && Get("enable") == 0)
+            {
+                return;     // core disabled: commands are ignored
+            }
             if(Hit("start", idx, val, bm))
             {
                 var addr = WVal("addr", idx, val);
@@ -554,6 +560,7 @@ namespace Antmicro.Renode.Peripherals.Eac
             {
                 var r = Bridge.Call(PeriphName, "\"op\":\"read\"");
                 Set("rx_data", (uint)Num(r, "data", 0xFF));
+                if(readSetsNack) Set("nack", WVal("send_nack", idx, val) & 1);
                 any = true;
             }
             if(Hit("stop", idx, val, bm))
@@ -969,7 +976,7 @@ namespace Antmicro.Renode.Peripherals.Eac
         List<Tuple<Bind, Bind, bool>> clears;
         string gatePeriph;
         Bind gate;
-        bool gateWarned, oneshotClearsEnable, addressInTx, stopClearsNack;
+        bool gateWarned, oneshotClearsEnable, addressInTx, stopClearsNack, readSetsNack;
         int regShift;
         byte nsIer, nsLcr, nsMcr, nsScr, nsDll, nsDlm, nsFcr;
         bool nsThrePend;

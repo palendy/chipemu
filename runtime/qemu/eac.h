@@ -46,6 +46,7 @@ typedef enum {
     /* timer (added in v0.3) */
     CE_R_PRESCALE,
     CE_R_BUS_BUSY,
+    CE_R_SEND_NACK,
     CE_R__COUNT
 } CERole;
 
@@ -122,6 +123,7 @@ typedef struct CEPeriphDesc {
     bool oneshot_clears_enable; /* timer: one-shot expiry clears enable */
     bool address_in_tx;     /* i2c: START+WRITE sends tx_data as address byte */
     bool stop_clears_nack;  /* i2c: a STOP clears the nack role (bus-condition reset) */
+    bool read_sets_nack;    /* i2c: after a read, nack = the send_nack bit the master sent */
     int reg_shift;          /* ns16550: register n at offset n << reg_shift */
 } CEPeriphDesc;
 

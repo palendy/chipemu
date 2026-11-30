@@ -1,0 +1,110 @@
+# eac chip description for the RS3100 microcontroller.
+# Source for every value: the RTL under rtl/ (cited as file:line). There is no
+# datasheet. board/EVK.md describes the board only and is cited for board facts.
+chip:
+  name: rs3100
+  title: RS3100 Cortex-M3 microcontroller
+  docs:
+    - "rtl/rs3100_top.v (chip top: memory map, interrupts, resets)"
+    - "rtl/rs3100_periph.v (peripheral subsystem: block decode, clock gating, IRQ order)"
+    - "rtl/rs3100_sysctrl.v, rtl/rs3100_timer.v, rtl/rs3100_ahb2wb.v (in-house RTL, no version string)"
+    - "rtl/arm/cm3_core.v (Cortex-M3 black box: configuration comment only)"
+    - "rtl/ip/uart16550 (OpenCores uart16550, uart_defines.v CVS rev 1.13)"
+    - "rtl/ip/i2c (OpenCores i2c master with slave mode, i2c_master_top.v CVS rev 1.12)"
+    - "rtl/ip/simple_spi (OpenCores simple_spi, simple_spi_top.v CVS rev 1.5)"
+    - "rtl/ip/gpio (OpenCores gpio, gpio_defines.v CVS rev 1.8, GPIO_IOS = 31)"
+    - "board/EVK.md (RS3100-EVK board user guide rev B)"
+
+cpu:
+  core: cortex-m3           # rtl/rs3100_top.v:48 instantiates cm3_core; rtl/arm/cm3_core.v:1 "Arm Cortex-M3 processor"
+  clock_hz: 50_000_000      # rtl/rs3100_top.v:3-4,30 "one 50 MHz system clock ... drives the CPU"; clk = XTAL50, no divider. board/EVK.md "50.000 MHz oscillator"
+  reset_vector: 0x0         # rtl/arm/cm3_core.v:8 "SP and PC read from the vector table at address 0x0000_0000"
+  nvic_irqs: 32             # rtl/rs3100_top.v:48 NUM_IRQ(32); rtl/arm/cm3_core.v:6
+  bitband: true             # rtl/arm/cm3_core.v:7 "bit-banding present"
+  assumed: "The core is a black box (rtl/arm/cm3_core.v). 3 priority bits and no MPU (cm3_core.v:6) are not settable in this format: the emulator's cortex-m3 has 8 priority bits and an MPU. SysTick runs from HCLK (cm3_core.v:7); the emulator's SysTick rate is not checked. Bring-up firmware uses neither priorities, MPU nor SysTick"
+
+memory:
+  - {name: FLASH, kind: flash, base: 0x00000000, size: 256K}   # rtl/rs3100_top.v:7,57 haddr[31:18]==0; :108-111 read-only on the bus
+  - {name: SRAM,  kind: ram,   base: 0x20000000, size: 64K}    # rtl/rs3100_top.v:8,58 haddr[31:16]==0x2000; :121 16384 words
+
+peripherals:
+  # base: rtl/rs3100_top.v:59 (window 0x4000_0000, haddr[31:16]==0x4000) + rtl/rs3100_periph.v:57,64-69
+  #       (blk = wb_adr[15:12], one 4 KB block each).
+  # irq:  rtl/rs3100_periph.v:104,110,123,130,137 (irq[0] TIMER0, [1] UART0, [2] I2C0, [3] SPI0, [4] GPIO0)
+  #       into rtl/rs3100_top.v:52 .IRQ({27'h0, periph_irq}): irq[n] is CPU IRQ n = NVIC IRQn n.
+  # clock_gate: rtl/rs3100_periph.v:60-62,65-69: a block is selected only while its CLKRDY bit is 1;
+  #       otherwise sel_none answers (reads 0, writes dropped, :70,77-79,91).
+  # clock_hz: the one 50 MHz clock, rtl/rs3100_periph.v:102,107,120,128,134 (.clk(clk) on every block).
+  - name: SYSCTRL
+    ip: ip/rs3100_sysctrl.yaml
+    base: 0x40000000        # rtl/rs3100_periph.v:64 blk == 0
+    size: 0x1000
+    # no irq: rtl/rs3100_periph.v:95-99 has no interrupt output. Never gated (:64).
+    assumed: "The rest of the peripheral window, 0x4000_6000-0x4000_FFFF (blk 6-15), reads 0 and ignores writes without a bus error in the RTL (rs3100_periph.v:19,70,77-79,91). The emulator has nothing mapped there, so an access faults instead. Outside FLASH, SRAM and this window both the RTL (rs3100_top.v:59,68) and the emulator fault"
+
+  - name: TIMER0
+    ip: ip/rs3100_timer.yaml
+    base: 0x40001000        # rtl/rs3100_periph.v:65 blk == 1
+    size: 0x1000
+    irq: 0                  # rtl/rs3100_periph.v:104 .irq(irq[0])
+    clock_hz: 50_000_000    # rtl/rs3100_periph.v:102 .clk(clk); rtl/rs3100_top.v:30
+    clock_gate: SYSCTRL.CLKRDY.TIMER0   # rtl/rs3100_periph.v:61,65 rdy_timer = clkrdy[4]
+    assumed: "The gate only blocks bus access in the RTL (rs3100_periph.v:65): the timer keeps counting on clk when CLKEN.TIMER0 is 0. The emulator does the same (the gate does not stop the count)"
+
+  - name: UART0
+    ip: ip/oc_uart16550.yaml
+    base: 0x40002000        # rtl/rs3100_periph.v:66 blk == 2
+    size: 0x1000
+    irq: 1                  # rtl/rs3100_periph.v:110 .int_o(irq[1])
+    clock_hz: 50_000_000    # rtl/rs3100_periph.v:107 .wb_clk_i(clk)
+    clock_gate: SYSCTRL.CLKRDY.UART0    # rtl/rs3100_periph.v:61,66 rdy_uart = clkrdy[0]
+
+  - name: I2C0
+    ip: ip/oc_i2c_master.yaml
+    base: 0x40003000        # rtl/rs3100_periph.v:67 blk == 3
+    size: 0x1000
+    irq: 2                  # rtl/rs3100_periph.v:123 .wb_inta_o(irq[2])
+    clock_hz: 50_000_000    # rtl/rs3100_periph.v:120 .wb_clk_i(clk)
+    clock_gate: SYSCTRL.CLKRDY.I2C0     # rtl/rs3100_periph.v:61,67 rdy_i2c = clkrdy[1]
+
+  - name: SPI0
+    ip: ip/oc_simple_spi.yaml
+    base: 0x40004000        # rtl/rs3100_periph.v:68 blk == 4
+    size: 0x1000
+    irq: 3                  # rtl/rs3100_periph.v:130 .inta_o(irq[3])
+    clock_hz: 50_000_000    # rtl/rs3100_periph.v:128 .clk_i(clk)
+    clock_gate: SYSCTRL.CLKRDY.SPI0     # rtl/rs3100_periph.v:62,68 rdy_spi = clkrdy[2]
+
+  - name: GPIO0
+    ip: ip/oc_gpio.yaml
+    base: 0x40005000        # rtl/rs3100_periph.v:69 blk == 5
+    size: 0x1000
+    irq: 4                  # rtl/rs3100_periph.v:137 .wb_inta_o(irq[4])
+    clock_hz: 50_000_000    # rtl/rs3100_periph.v:134 .wb_clk_i(clk)
+    clock_gate: SYSCTRL.CLKRDY.GPIO0    # rtl/rs3100_periph.v:62,69 rdy_gpio = clkrdy[3]
+
+# How `eac cosim` drives the RTL. The CPU is a black box, so the replay drives the
+# peripheral subsystem's Wishbone port, where the AHB bridge sits in the chip.
+rtl:
+  files: ../../rtl/rs3100/rtl/files.f                  # file list of the peripheral subsystem
+  top: rs3100_periph                  # rtl/rs3100_periph.v:23
+  clock: {port: clk, hz: 50_000_000}  # rtl/rs3100_periph.v:24; rtl/rs3100_top.v:30
+  resets: {por_n: 0, rst_n: 0}        # rtl/rs3100_periph.v:25-26, both active low (rs3100_sysctrl.v:16-17)
+  bus:
+    protocol: wishbone                # rtl/rs3100_periph.v:27-35 classic Wishbone, default port names wb_*
+    base: 0x40000000                  # rtl/rs3100_top.v:59,83 (wb_adr = haddr[15:0], rs3100_ahb2wb.v:32)
+  irqs:                               # rtl/rs3100_periph.v:36 irq[4:0]; order :104,110,123,130,137
+    TIMER0: "irq[0]"
+    UART0: "irq[1]"
+    I2C0: "irq[2]"
+    SPI0: "irq[3]"
+    GPIO0: "irq[4]"
+  pins:
+    UART0: {uart: {tx: uart0_tx, rx: uart0_rx}}                       # rtl/rs3100_periph.v:39-40
+    I2C0: {i2c: {scl_o: i2c0_scl_o, scl_oen: i2c0_scl_oen, scl_i: i2c0_scl_i,
+                 sda_o: i2c0_sda_o, sda_oen: i2c0_sda_oen, sda_i: i2c0_sda_i}}   # rtl/rs3100_periph.v:42-47 (oen active low)
+    SPI0: {spi: {sck: spi0_sck, mosi: spi0_mosi, miso: spi0_miso, mode: 0}}       # rtl/rs3100_periph.v:49-51; mode 0: board/EVK.md SPI0
+    GPIO0: {gpio: {o: gpio0_o, oe: gpio0_oe, i: gpio0_i}}                         # rtl/rs3100_periph.v:53-55
+  # No `no_retry` / `ignore`: the replay already reads registers with read side effects once
+  # (ns16550 RBR and IIR, the spi rx_data register) and never compares the timer `count` register.
+  wait_budget_cycles: 1500000         # must exceed one TIMER0 period of the bring-up firmware: (TICK_LOAD+1)*(TICK_PRESC+1) = 1_000_000 clocks (firmware/bringup/main.c TICK_PRESC, TICK_LOAD)

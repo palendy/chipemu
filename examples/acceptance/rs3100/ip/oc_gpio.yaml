@@ -1,0 +1,77 @@
+ip_name: OC_GPIO
+doc: "rtl/ip/gpio/rtl/verilog (OpenCores gpio: gpio_top.v, gpio_defines.v rev 1.8). 31 lines (gpio_defines.v:103 GPIO_IOS 31), 32-bit registers, register n at wb_adr[5:2] (gpio_defines.v:272,285-300)"
+model: gpio
+size: 0x1000   # rtl/rs3100_periph.v:2,57 4 KB per block
+registers:
+  - name: IN
+    offset: 0x00
+    access: ro
+    reset: 0x0
+    doc: "gpio_defines.v:285; gpio_top.v:1036-1038 read rgpio_in (default of the read mux); :780-787 pad inputs after two synchroniser stages (:762-771); no write decode"
+  - name: OUT
+    offset: 0x04
+    reset: 0x0
+    doc: "gpio_defines.v:286; gpio_top.v:429-448 write per byte lane; :990-992 read; :432 reset 0"
+    fields:
+      - {name: OUT, bits: "30:0", access: rw, doc: "gpio_top.v:1096,1109 pad output value"}
+  - name: OE
+    offset: 0x08
+    reset: 0x0
+    doc: "gpio_defines.v:287; gpio_top.v:476 write; :995-997 read"
+    fields:
+      - {name: OE, bits: "30:0", access: rw, doc: "gpio_top.v:1090 ext_padoe_o = rgpio_oe; rtl/rs3100_top.v:104 pad driven while the bit is 1"}
+  - name: INTE
+    offset: 0x0C
+    reset: 0x0
+    doc: "gpio_defines.v:288; gpio_top.v:523 write; :1000-1002 read"
+    fields:
+      - {name: INTE, bits: "30:0", access: rw, doc: "gpio_top.v:1064 per-line interrupt enable"}
+  - name: PTRIG
+    offset: 0x10
+    reset: 0x0
+    doc: "gpio_defines.v:289; gpio_top.v:571 write; :1005-1007 read"
+    fields:
+      - {name: PTRIG, bits: "30:0", access: rw, doc: "gpio_top.v:1064 1 = rising edge, 0 = falling edge"}
+  - name: AUX
+    offset: 0x14
+    reset: 0x0
+    doc: "gpio_defines.v:292; gpio_top.v:618 write; :1020-1022 read"
+    fields:
+      - {name: AUX, bits: "30:0", access: rw, doc: "gpio_top.v:1096 1 = pad output comes from aux_i, which is tied 0 (rtl/rs3100_periph.v:139)"}
+  - name: CTRL
+    offset: 0x18
+    reset: 0x0
+    doc: "gpio_defines.v:295; gpio_top.v:414-421 write wb_dat_i[1:0]; :1025-1028 read"
+    fields:
+      - {name: INTE, bits: 0, access: rw, doc: "gpio_defines.v:323; gpio_top.v:1072 global interrupt enable"}
+      - {name: INTS, bits: 1, access: rw, doc: "gpio_defines.v:324; gpio_top.v:420-421 set while the interrupt output is high"}
+  - name: INTS
+    offset: 0x1C
+    reset: 0x0
+    doc: "gpio_defines.v:296; gpio_top.v:1057-1064 write stores the value (write 0 to clear); :1032-1034 read"
+    fields:
+      - {name: INTS, bits: "30:0", access: rw, doc: "gpio_top.v:1064 set by an enabled edge"}
+  - name: ECLK
+    offset: 0x20
+    reset: 0x0
+    doc: "gpio_defines.v:299; gpio_top.v:666 write; :1015-1017 read"
+    fields:
+      - {name: ECLK, bits: "30:0", access: rw, doc: "gpio_top.v:834 1 = sample the line with clk_pad_i, which is tied 0 (rtl/rs3100_periph.v:142)"}
+  - name: NEC
+    offset: 0x24
+    reset: 0x0
+    doc: "gpio_defines.v:300; gpio_top.v:716 write; :1010-1012 read"
+    fields:
+      - {name: NEC, bits: "30:0", access: rw, doc: "gpio_top.v:716 external clock edge select"}
+roles:
+  out: OUT.OUT    # gpio_top.v:1096,1109
+  in:  IN         # gpio_top.v:780-787
+  dir: OE.OE      # gpio_top.v:1090: 1 = output
+assumptions:
+  - "The emulator reports OUT to the board whatever OE says. In the RTL a pad is driven only while its OE bit is 1 (gpio_top.v:1090; rtl/rs3100_top.v:104). Firmware that forgets OE lights the LED on the emulator and not on silicon; `eac cosim` compares only the pins the RTL drives, and tests/test_6_rules.py asserts the OE write in the register trace"
+  - "No `set` / `clr` roles: this GPIO has no set or clear registers (gpio_defines.v:285-300), pins change by writing OUT"
+  - "IN reads the board inputs only. In the RTL IN reads the pads, so an output pin reads back its driven level (rtl/rs3100_top.v:98,104). A pad change reaches IN three clocks later (gpio_top.v:770-771,785), and an OUT write reaches the pad one clock after the write (gpio_top.v:1104-1109)"
+  - "GPIO interrupts are not modelled: INTS and CTRL.INTS never set in the emulator and IRQ4 never fires (RTL: gpio_top.v:1064,1072)"
+  - "AUX and ECLK are plain registers in the emulator. In the RTL AUX = 1 forces the pad output to 0 (gpio_top.v:1096; aux_i tied 0 at rtl/rs3100_periph.v:139), and ECLK = 1 makes the IN bit read 0: the externally clocked sample resets to 0 and never updates because clk_pad_i is tied 0 (gpio_defines.v:194; gpio_top.v:808-834; rtl/rs3100_periph.v:142)"
+  - "Bus hazard, RTL only: an access to GPIO0 with address bits [1:0] != 0 or bits [7:6] != 0 (offsets 0x40-0xFF and their aliases every 0x100) gets neither ack nor a routed error (gpio_top.v:324,334,344-346,373-374; wb_err_o unconnected at rtl/rs3100_periph.v:136), so the bridge holds HREADY low for ever (rtl/rs3100_ahb2wb.v:48) and the CPU hangs. The emulator returns 0 / byte lanes instead. Use only 32-bit accesses at offsets 0x00-0x24 (byte and halfword accesses at a 4-aligned address are safe: gpio_defines.v:240-252)"
+  - "Offsets 0x28-0x3C read IN in the RTL (gpio_top.v:1036-1038); the emulator logs them as unmodelled"

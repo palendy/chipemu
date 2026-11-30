@@ -1,0 +1,54 @@
+ip_name: OC_SIMPLE_SPI
+doc: "rtl/ip/simple_spi/rtl/verilog (OpenCores simple_spi: simple_spi_top.v rev 1.5, fifo4.v). 8-bit registers at a 4-byte stride: rtl/rs3100_periph.v:11-13,129 .adr_i(wb_adr[3:2]), data on bits [7:0] (:89,130)"
+model: spi
+size: 0x1000   # rtl/rs3100_periph.v:2,57 4 KB per block
+registers:
+  - name: SPCR
+    offset: 0x00
+    reset: 0x10
+    doc: "simple_spi_top.v:127-128 write (dat_i | 8'h10); :141 read; :122 reset 8'h10"
+    fields:
+      - {name: SPIE, bits: 7, access: rw, doc: "simple_spi_top.v:158; :200 inta_o = spif & spie"}
+      - {name: SPE,  bits: 6, access: rw, doc: "simple_spi_top.v:159 core enable; 0 holds the FIFOs, flags and state machine in reset (:177,184,208,219,255)"}
+      - {name: DWOM, bits: 5, access: rw, doc: "simple_spi_top.v:160 stored, no function in this RTL"}
+      - {name: MSTR, bits: 4, access: ro, reset: 1, doc: "simple_spi_top.v:122,128 always 1 (master only)"}
+      - {name: CPOL, bits: 3, access: rw, doc: "simple_spi_top.v:162,274"}
+      - {name: CPHA, bits: 2, access: rw, doc: "simple_spi_top.v:163,279"}
+      - {name: SPR,  bits: "1:0", access: rw, doc: "simple_spi_top.v:164,170 low bits of the clock divider select"}
+  - name: SPSR
+    offset: 0x04
+    reset: 0x05
+    doc: "simple_spi_top.v:142 read spsr; :189-195 bit assignment; reset value: FIFOs empty (fifo4.v:92,102,118,123)"
+    fields:
+      - {name: SPIF,    bits: 7, access: w1c, doc: "simple_spi_top.v:180 set by a completed transfer count, cleared by writing 1"}
+      - {name: WCOL,    bits: 6, access: w1c, doc: "simple_spi_top.v:187 write to a full write FIFO, cleared by writing 1"}
+      - {name: WFFULL,  bits: 3, access: ro, doc: "simple_spi_top.v:192"}
+      - {name: WFEMPTY, bits: 2, access: ro, reset: 1, doc: "simple_spi_top.v:193"}
+      - {name: RFFULL,  bits: 1, access: ro, doc: "simple_spi_top.v:194"}
+      - {name: RFEMPTY, bits: 0, access: ro, reset: 1, doc: "simple_spi_top.v:195"}
+  - name: SPDR
+    offset: 0x08
+    access: rw
+    reset: 0x0
+    doc: "simple_spi_top.v:135 write pushes the 4-entry write FIFO; :143,148 read pops the 4-entry read FIFO"
+  - name: SPER
+    offset: 0x0C
+    reset: 0x0
+    doc: "simple_spi_top.v:130-131 write; :144 read; :123 reset 0"
+    fields:
+      - {name: ICNT, bits: "7:6", access: rw, doc: "simple_spi_top.v:167,312-322 SPIF after ICNT+1 transfers"}
+      - {name: RSVD, bits: "5:2", access: rw, doc: "simple_spi_top.v:131 stored and read back, no function"}
+      - {name: SPRE, bits: "1:0", access: rw, doc: "simple_spi_top.v:168,170 high bits of the clock divider select"}
+roles:
+  tx_data:  SPDR             # simple_spi_top.v:135
+  rx_data:  SPDR             # simple_spi_top.v:143
+  rx_valid: "!SPSR.RFEMPTY"  # simple_spi_top.v:195: the bit is 1 when there is nothing to read
+  done:     SPSR.SPIF        # simple_spi_top.v:180,322
+  irq_en:   SPCR.SPIE        # simple_spi_top.v:200
+assumptions:
+  - "No chip select in this block: rtl/rs3100_periph.v:48 'chip selects are GPIO0 lines on the board'. The `cs` role is unbound; the board model (devices.py) takes CS# from GPIO0[8]"
+  - "The emulator transfers one byte per SPDR write and keeps one received byte. The RTL has 4-entry write and read FIFOs (simple_spi_top.v:204-226). Firmware that writes one byte, waits for SPSR.RFEMPTY = 0 and reads SPDR behaves the same on both; firmware that queues several bytes before reading does not"
+  - "With SPCR.SPE = 0 the RTL sends nothing and drops written bytes (simple_spi_top.v:208,219,255). The emulator transfers anyway. `eac cosim` shows such firmware as a DIFF"
+  - "SPSR.WFFULL, WFEMPTY, RFFULL and WCOL never change in the emulator (reads 0, 1, 0, 0). SPSR.SPIF is set by every transfer in the emulator; in the RTL after ICNT+1 transfers (simple_spi_top.v:312-322)"
+  - "SCK rate is not modelled. RTL SCK = clk / (2 * (clkcnt + 1)) with clkcnt from {SPRE,SPR} (simple_spi_top.v:230-251,283-302): 0000 /2, 0001 /4, 0010 /8, 0011 /32, 0100 /64, 0101 /16, 0110 /128, 0111 /256, 1000 /512, 1001 /1024, 1010 /2048, 1011 /4096. The comments on :236-247 give different ratios for 0010, 0011, 0100 and 0101 (16, 32, 8, 64): the code is taken as the truth"
+  - "Only wb_adr[3:2] reaches the core (rtl/rs3100_periph.v:129): the four registers repeat every 0x10 bytes in the RTL, not in the emulator"

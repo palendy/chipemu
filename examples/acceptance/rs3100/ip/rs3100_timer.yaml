@@ -1,0 +1,61 @@
+ip_name: RS3100_TIMER
+doc: "rtl/rs3100_timer.v (in-house 32-bit down counter). Word registers, decode on wb_adr[4:2] (:54,79)"
+model: timer
+size: 0x1000   # rtl/rs3100_periph.v:2,57 4 KB per block
+oneshot_clears_enable: true   # rs3100_timer.v:44-45 "if (!periodic) en <= 1'b0" at expiry
+registers:
+  - name: LOAD
+    offset: 0x00
+    access: rw
+    reset: 0x0
+    doc: "rs3100_timer.v:55 write sets load, value and clears the prescale count; :80 read; :34 reset 0"
+  - name: VALUE
+    offset: 0x04
+    access: ro
+    reset: 0x0
+    doc: "rs3100_timer.v:81 read value; no write decode (:54-68); :34 reset 0"
+  - name: CTRL
+    offset: 0x08
+    reset: 0x0
+    doc: "rs3100_timer.v:56-65 write; :82 read {16'h0, presc, 5'h0, periodic, ie, en}; :35-36 reset 0"
+    fields:
+      - {name: EN,       bits: 0,      access: rw, doc: "rs3100_timer.v:61; :38 counts while 1; :57-60 a 0->1 write restarts from LOAD"}
+      - {name: IE,       bits: 1,      access: rw, doc: "rs3100_timer.v:62; :30 irq = ris & ie"}
+      - {name: PERIODIC, bits: 2,      access: rw, doc: "rs3100_timer.v:63; :43-45 1 = reload and continue, 0 = one-shot (EN is cleared)"}
+      - {name: PRESC,    bits: "15:8", access: rw, doc: "rs3100_timer.v:64; :39-51 one count every PRESC+1 clocks"}
+  - name: INTCLR
+    offset: 0x0C
+    access: wo
+    reset: 0x0
+    doc: "rs3100_timer.v:66 any write clears ris; :85 reads 0"
+  - name: RIS
+    offset: 0x10
+    reset: 0x0
+    doc: "rs3100_timer.v:83 read {31'h0, ris}; no write decode"
+    fields:
+      - {name: INT, bits: 0, access: ro, doc: "rs3100_timer.v:41-42 set when value is 0 at a count; :66 cleared by a write to INTCLR"}
+  - name: MIS
+    offset: 0x14
+    reset: 0x0
+    doc: "rs3100_timer.v:84 read {31'h0, ris & ie}"
+    fields:
+      - {name: INT, bits: 0, access: ro, doc: "rs3100_timer.v:84 ris & ie"}
+roles:
+  load:     LOAD            # rs3100_timer.v:43,55
+  count:    VALUE           # rs3100_timer.v:47,81 down counter
+  enable:   CTRL.EN         # rs3100_timer.v:38
+  irq_en:   CTRL.IE         # rs3100_timer.v:30
+  irq_flag: RIS.INT         # rs3100_timer.v:30,42
+  periodic: CTRL.PERIODIC   # rs3100_timer.v:44: periodic = 1 keeps running, so not inverted
+  prescale: CTRL.PRESC      # rs3100_timer.v:39
+clears:
+  INTCLR: RIS.INT           # rs3100_timer.v:66
+mirrors:
+  MIS.INT: "RIS.INT & CTRL.IE"   # rs3100_timer.v:84
+assumptions:
+  - "RTL period is (LOAD+1)*(PRESC+1) clocks, the first one too (rs3100_timer.v:39-48,57-60). In the emulator the first expiry comes after LOAD counts and later ones LOAD+1 apart (QEMU ptimer)"
+  - "LOAD = 0 with EN = 1 sets RIS every PRESC+1 clocks in the RTL (rs3100_timer.v:41-43); the emulator never expires with LOAD = 0"
+  - "VALUE reads 0 in the emulator while the timer is stopped. In the RTL it holds the last count after EN is written 0 (rs3100_timer.v:38,81) and reads LOAD after a one-shot expiry (rs3100_timer.v:41-45). `eac cosim` never compares the `count` register (eac/cosim/replay.py: timer count is masked)"
+  - "A CTRL write with EN already 1 does not restart the count in the RTL (rs3100_timer.v:57). A PRESC change while running acts at once in the emulator. In the RTL the 8-bit prescale counter resets only when it equals PRESC (rs3100_timer.v:27,39,50), so a new PRESC below the current count adds up to 256 clocks once"
+  - "The block decodes only wb_adr[4:2] (rs3100_timer.v:54,79): registers repeat every 0x20 bytes and 0x18/0x1C read 0. The emulator logs those offsets as unmodelled"
+  - "Byte and halfword writes act on the whole 32-bit register in the RTL (no wb_sel port, rs3100_timer.v:17-22). Use 32-bit accesses"

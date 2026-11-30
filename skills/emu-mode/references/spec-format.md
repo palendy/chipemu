@@ -107,6 +107,8 @@ they sit in exclusive banks:
 | timer | `count_up: true` | `count` reads 0..LOAD |
 | i2c | `address_in_tx: true` | START+WRITE sends `tx_data` as the address byte (OpenCores: TXR = addr<<1 \| R/W, CR = STA\|WR); `addr` not needed |
 | i2c | `stop_clears_nack: true` | a STOP clears `nack` (OpenCores i2c with slave mode resets its byte controller on any START/STOP, so SR.RXACK reads 0 after STO: read it before the stop) |
+| i2c | `read_sets_nack: true` | after a read, `nack` shows the bit the master sent (`send_nack`, OpenCores CR.ACK); needs `send_nack` and `nack` |
+| i2c | `enable` role bound | commands are ignored while it is 0 (OpenCores CTR.EN) |
 
 ## RTL section (for `eac cosim`)
 
@@ -144,7 +146,7 @@ A one-bit flag or enable role can be bound to a bit of the opposite meaning with
 `periodic: "!CTRL.ONESHOT"` (the timer is periodic while ONESHOT is 0), `tx_ready: "!STAT.TXBUSY"`.
 The emulator reads the role as 1 when the bit is 0 and writes the complement. Allowed for
 tx_ready, rx_valid, rx_irq_en, tx_irq_en, enable, irq_en, periodic, read_dir, nack, done, busy,
-bus_busy, error, data_ready, xfer_done, cmd_done; `eac validate` rejects other roles and wider fields.
+bus_busy, send_nack, error, data_ready, xfer_done, cmd_done; `eac validate` rejects other roles and wider fields.
 
 A one-shot timer (`periodic` reads 0) stops after its period and stays stopped, even while
 `enable` is 1, until `enable` goes 0 then 1 or LOAD is written.
@@ -157,7 +159,7 @@ A one-shot timer (`periodic` reads 0) stops after its period and stays stopped, 
 | uart | tx_data | rx_data, tx_ready, rx_valid, rx_irq_en, tx_irq_en | write tx_data -> console; console input -> rx FIFO (16) |
 | timer | load, irq_flag | enable, count, irq_en, periodic, prescale | LOAD+1 ticks per period at clock_hz/(prescale+1); sets irq_flag; IRQ = flag & irq_en; `count_up: true` makes `count` read 0..LOAD |
 | gpio | out | in, set, clr, dir | out changes go to host `GPIOPort`; `in` reads host inputs |
-| i2c | addr, tx_data, rx_data, start, stop, write, read | read_dir, nack, done, busy, bus_busy, irq_en | each trigger = one bus op to host `I2CDevice`; NACK when no device; `bus_busy` is 1 from START to STOP |
+| i2c | addr, tx_data, rx_data, start, stop, write, read | read_dir, nack, done, busy, bus_busy, send_nack, enable, irq_en | each trigger = one bus op to host `I2CDevice`; NACK when no device; `bus_busy` is 1 from START to STOP |
 | spi | tx_data, rx_data | cs, rx_valid, done, busy, irq_en | write tx_data = 1-byte full-duplex transfer with host `SPIDevice` |
 | mmc | arg, cmd_index, resp0, data | cmd_trigger, resp1-3, cmd_done, xfer_done, data_ready, error, irq_en | command to host `EMMC`; data via 32-bit FIFO register |
 | pl011 | - | - | Arm PL011 UART (existing emulator model; no register list needed) |

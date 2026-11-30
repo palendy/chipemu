@@ -1,0 +1,16 @@
+CAUGHT no_clken: peripheral clocks never enabled (rs3100_periph.v:65-70)
+    11 failed, 0 passed: test_1_console.py::test_banner_with_chipid, test_1_console.py::test_baud_rate_and_chipid_source, test_2_timer.py::test_timer0_irq_blinks_d1, test_3_eeprom.py::test_missing_eeprom_is_reported, test_3_eeprom.py::test_read_back_comes_from_the_device, test_3_eeprom.py::test_write_4_bytes_and_read_back, test_4_nack.py::test_0x51_does_not_answer, test_4_nack.py::test_a_fitted_u8_is_detected, test_5_flash.py::test_id_comes_from_the_flash, test_5_flash.py::test_jedec_id, test_6_rules.py::test_no_unmodelled_access_and_rtl_enable_rules
+CAUGHT rxack_after_stop: RXACK read after STO, which clears it (i2c_master_bit_ctrl.v:720)
+    3 failed, 8 passed: test_3_eeprom.py::test_read_back_comes_from_the_device, test_3_eeprom.py::test_write_4_bytes_and_read_back, test_4_nack.py::test_0x51_does_not_answer
+CAUGHT one_shot_timer: CTRL.PERIODIC left 0: the timer stops after one period (rs3100_timer.v:44-45)
+    2 failed, 9 passed: test_2_timer.py::test_timer0_irq_blinks_d1, test_6_rules.py::test_no_unmodelled_access_and_rtl_enable_rules
+CAUGHT wrong_irq_slot: TIMER0 handler in the vector of IRQ5 instead of IRQ0 (rs3100_top.v:52)
+    2 failed, 9 passed: test_2_timer.py::test_timer0_irq_blinks_d1, test_6_rules.py::test_no_unmodelled_access_and_rtl_enable_rules
+CAUGHT no_cs: flash CS# (GPIO0[8]) never driven low (board/EVK.md SPI0)
+    3 failed, 8 passed: test_5_flash.py::test_id_comes_from_the_flash, test_5_flash.py::test_jedec_id, test_6_rules.py::test_no_unmodelled_access_and_rtl_enable_rules
+CAUGHT no_tip_poll: RXR read without waiting for SR.TIP = 0 (i2c_master_top.v:297)
+    3 failed, 8 passed: test_3_eeprom.py::test_read_back_comes_from_the_device, test_3_eeprom.py::test_write_4_bytes_and_read_back, test_6_rules.py::test_no_unmodelled_access_and_rtl_enable_rules
+CAUGHT no_i2c_enable: CTR.EN never set: the core ignores CR (i2c_master_top.v:213)
+    6 failed, 5 passed: test_3_eeprom.py::test_missing_eeprom_is_reported, test_3_eeprom.py::test_read_back_comes_from_the_device, test_3_eeprom.py::test_write_4_bytes_and_read_back, test_4_nack.py::test_0x51_does_not_answer, test_4_nack.py::test_a_fitted_u8_is_detected, test_6_rules.py::test_no_unmodelled_access_and_rtl_enable_rules
+CAUGHT no_ack_poll: EEPROM read back without waiting for the write cycle (board/EVK.md I2C0)
+    2 failed, 9 passed: test_3_eeprom.py::test_read_back_comes_from_the_device, test_3_eeprom.py::test_write_4_bytes_and_read_back

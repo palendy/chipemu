@@ -640,6 +640,9 @@ static void ce_i2c_write(CEPeriphState *s, int idx, uint32_t val, uint32_t bm)
 
     bool addr_phase = false;
 
+    if (bound(s, CE_R_ENABLE) && !fget(s, CE_R_ENABLE)) {
+        return;                 /* core disabled: commands are ignored */
+    }
     if (role_hit(s, CE_R_START, idx, val, bm)) {
         uint32_t addr = wval(s, CE_R_ADDR, idx, val);
         bool rd = wval(s, CE_R_READ_DIR, idx, val) != 0;
@@ -668,6 +671,9 @@ static void ce_i2c_write(CEPeriphState *s, int idx, uint32_t val, uint32_t bm)
         r = eac_bridge_call(s->d->name, "\"op\":\"read\"");
         fset(s, CE_R_RX_DATA, r ? qdict_get_try_int(r, "data", 0xff) : 0xff);
         qobject_unref(r);
+        if (s->d->read_sets_nack) {
+            fset(s, CE_R_NACK, wval(s, CE_R_SEND_NACK, idx, val) & 1);
+        }
         any = true;
     }
     if (role_hit(s, CE_R_STOP, idx, val, bm)) {

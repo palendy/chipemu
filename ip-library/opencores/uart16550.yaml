@@ -1,0 +1,13 @@
+ip_name: OC_UART16550
+doc: "rtl/ip/uart16550/rtl/verilog (OpenCores uart16550: uart_top.v, uart_regs.v, uart_defines.v rev 1.13), 8-bit bus"
+model: ns16550     # 16550-compatible register set: uart_defines.v:139-150 (RB/TR 0, IE 1, II/FC 2, LC 3, MC 4, LS 5, MS 6, SR 7, DL1/DL2 behind LCR bit 7); read mux uart_regs.v:386-392
+reg_shift: 2       # rtl/rs3100_periph.v:11-13,108 .wb_adr_i(wb_adr[4:2]): register n at byte offset 4*n, data on bits [7:0] (:87,108)
+size: 0x1000       # rtl/rs3100_periph.v:2,57 4 KB per block
+# No register list: the built-in model generates RBR/THR, IER, IIR/FCR, LCR, MCR, LSR, MSR, SCR, DLL, DLM.
+assumptions:
+  - "Baud rate = clk / (16 * divisor) (uart_regs.v:690-707: a 16x enable every `dl` clocks). 115200 baud at 50 MHz needs divisor 27 (115741 baud, +0.47 %). The emulator does not time bytes: a wrong divisor still prints on the emulator, and `eac cosim` decodes UART0_TX at whatever divisor was programmed. The baud rate is therefore checked from the DLL/DLM writes (tests/test_1_console.py)"
+  - "Divisor latch resets to 0 (uart_regs.v:468,526: PRESCALER_*_PRESET not defined), so nothing is sent until DLL/DLM are written (uart_regs.v:704). The emulator sends with any divisor"
+  - "Transmit is instant in the emulator: LSR.THRE and LSR.TEMT always read 1. In the RTL they drop while the 16-byte FIFO drains (uart_regs.v:593-594,661-673); firmware must poll LSR.THRE before each write to THR"
+  - "IIR bits 7:6 read 11 and FCR resets to trigger level 14 in the RTL (uart_regs.v:388,489). Bring-up firmware does not read IIR or use UART interrupts; these reset values are not checked by a test"
+  - "CTS, DSR, RI and DCD inputs are tied 0 (rtl/rs3100_periph.v:112-113), so MSR[7:4] read 0000 in the RTL; not checked by a test"
+  - "Only wb_adr[4:2] reaches the core (rtl/rs3100_periph.v:108): registers repeat every 0x20 bytes in the RTL, not in the emulator"

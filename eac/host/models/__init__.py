@@ -15,6 +15,11 @@ Write a model by subclassing HostPeripheral and registering it:
         def on_read(self, name): ...          # return a value to override
         def irq_lines(self): return 0         # bit i = interrupt line i
 
+Reach the board devices with self.bus("start", addr=0x50, read=False),
+self.bus("write", data=b), self.bus("read"), self.bus("stop"), self.bus("xfer",
+data=b): the same transactions the built-in models make, so `eac test --record`
+records them and `eac cosim` checks them on the RTL pins.
+
 A project can also name its own class: host_model: "board_models:MyIp"
 (module importable from the project directory).
 """
@@ -59,6 +64,13 @@ class HostPeripheral:
     def notify(self):
         """Tell the emulator that irq_lines() changed outside a register access."""
         self.ctx.notify(self.name)
+
+    def bus(self, op, **kw):
+        """One transaction with this block's board devices, exactly as a
+        built-in model does it (and recorded by `eac test --record`):
+        I2C start(addr=, read=) / write(data=) / read() / stop(); SPI cs(value=) /
+        xfer(data=). Returns the device's response dict ({"ack": ..}, {"data": ..})."""
+        return self.ctx.bus(dict(kw, bus=self.name, op=op))
 
     def irq_lines(self) -> int:
         return 0
@@ -128,15 +140,21 @@ class HostContext:
     """What a host model can reach: the other host models, the board devices,
     and the emulator (to raise interrupts on its own)."""
 
-    def __init__(self, devices, notify, log=None):
+    def __init__(self, devices, notify, log=None, bus=None):
         self.devices = devices or {}
         self.hosts = {}
         self._notify = notify
+        self._bus = bus
         self.log = log
         self.unmodelled_hits = []
 
     def notify(self, name):
         self._notify(name)
+
+    def bus(self, req):
+        if self._bus is None:
+            raise RuntimeError("no bridge: host models reach board devices only inside an Emulator")
+        return self._bus(req)
 
     def unmodelled(self, periph, rw, off):
         self.unmodelled_hits.append((periph, rw, off))

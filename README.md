@@ -38,6 +38,9 @@ Arm Cortex-M / Cortex-A 칩의 설계 문서, IP-XACT, RTL을 주면 PC에서 �
 - **보드의 외부 장치는 PC의 Python 객체입니다.** 펌웨어가 I2C/SPI/eMMC 컨트롤러를 조작하면
   트랜잭션이 소켓으로 넘어와 Python 장치가 응답합니다. 센서, PMIC, 오류 주입 등을 쉽게 만듭니다.
 - **추측은 표시합니다.** 문서에 없는 값은 `assumed:` 로 남기고 보고서에 모아 확인받습니다.
+- **RTL이 있으면 RTL이 심판입니다.** `eac test --record`로 펌웨어 실행을 기록하고 `eac cosim`으로
+  RTL 시뮬레이션(cocotb + Icarus/Verilator)에 그대로 재생합니다. 레지스터 값, 인터럽트, GPIO, 그리고
+  I2C/SPI/UART 핀의 비트 단위 트랜잭션까지 에뮬레이터와 같아야 MATCH입니다.
 
 ## 설치 (Claude Code)
 
@@ -59,6 +62,15 @@ eac run                                       # 부팅, UART 콘솔이 터미널
 eac test                                      # tests/test_*.py 자동 테스트
 eac debug                                     # 리셋에서 정지, GDB :1234
 eac test --backend renode                     # 같은 테스트를 Renode에서 (renode 경로는 doctor가 찾음)
+```
+
+RTL만 있는 칩 예시(RS3100, Cortex-M3, OpenCores IP):
+
+```bash
+python3 examples/rtl/rs3100/fetch_ip.py          # OpenCores IP를 고정 커밋으로 받음
+cd examples/acceptance/rs3100/firmware/bringup
+eac build && eac test                            # 11 passed (QEMU), --backend renode 도 11 passed
+eac test --record && eac cosim                   # 같은 실행을 RTL에 재생: 11 x MATCH
 ```
 
 실제 칩 예시(ST STM32F4-Discovery, ST 예제 펌웨어 무수정):
@@ -83,11 +95,13 @@ make && eac test         # 8개 ST 예제가 LED, UART, I2C, SPI, EXTI로 통과
 | `eac build / flash / run / debug / test` | 펌웨어 개발 흐름 (`--backend qemu\|renode`) |
 | `eac run --trace` | 모든 레지스터 접근 로그, 모델링 안 된 접근 표시 |
 | `eac diff old.yaml new.yaml` | 설계 문서 개정 시 모델에서 바뀐 것 |
-| `eac doctor` | CLI, QEMU, 툴체인 상태 점검 |
+| `eac test --record` | 테스트마다 레지스터 접근, 인터럽트, GPIO, 버스 트랜잭션 기록 |
+| `eac cosim [--sim icarus\|verilator]` | 기록을 칩 RTL에 재생해 값과 핀 신호 대조 (MATCH/DIFF 보고서) |
+| `eac doctor` | CLI, QEMU, 툴체인, cosim 도구 상태 점검 |
 
 Claude Code 안에서는 `/eac:emu-mode <할 일>` 하나만 기억하면 됩니다. 구조는 Lauren Tan의 pstack을
-따릅니다. 정문 모드 스킬 하나가 작업을 플레이북 10개 중 하나에 맞추고, 원칙 스킬 10개와 워크플로 스킬
-(spec-from-docs, spec-from-rtl, model-ip, triage, board-device, swarm, interrogate-spec 등)을 단계에 맞춰
+따릅니다. 정문 모드 스킬 하나가 작업을 플레이북 11개 중 하나에 맞추고, 원칙 스킬 10개와 워크플로 스킬
+(spec-from-docs, spec-from-rtl, model-ip, cosim, triage, board-device, swarm, interrogate-spec 등)을 단계에 맞춰
 부릅니다. 하위 작업은 `emu-agent`에, 스펙 감사는 읽기 전용 `spec-auditor`에 맡깁니다.
 분석과 대응표는 [docs/architecture.md](docs/architecture.md), 사용법은 [docs/guide/](docs/guide/README.md)에 있습니다.
 
@@ -97,7 +111,44 @@ Claude Code 안에서는 `/eac:emu-mode <할 일>` 하나만 기억하면 됩니
 | `/eac:emu-help` | 어떤 플레이북/스킬을 쓸지 묻기 (작업은 시작 안 함) |
 | `/eac:setup` | QEMU, 툴체인, 역할별 모델 설정 |
 
-## 이번 시제품에서 확인한 것 (Linux, QEMU 8.2.2, Renode 1.15.3, GCC 13)
+## v0.4에서 확인한 것: RTL이 칩이 되고, 칩이 에뮬레이터가 되고, RTL과 대조된다
+
+[RS3100](examples/rtl/rs3100/README.md)은 RTL과 보드 문서만 있는 Cortex-M3 칩입니다.
+
+- 구성: OpenCores uart16550, i2c, simple_spi, gpio와 자체 sysctrl, 타이머, 인터커넥트.
+- 플러그인만 설치한 새 Claude 세션에 이 RTL과 보드 문서를 주고 `/eac:emu-mode`로 일을 시켰습니다.
+- 시킨 일: 칩 정의, 부팅 펌웨어, UART/타이머/I2C EEPROM/NACK/SPI NOR 테스트.
+- 사람의 답은 없었습니다.
+
+| 항목 | 결과 |
+|---|---|
+| 칩 정의 | chip.yaml + IP 6개, 모든 값에 RTL `file:line`, 추측 44건을 팀별로 정리 |
+| 테스트 | 11개 (요구 동작마다 반대 사례 포함), QEMU 11/11, Renode 11/11 |
+| `eac cosim` (같은 실행을 RTL에 재생) | 11/11 MATCH |
+| 펌웨어 실수 8종(클럭 미활성, STOP 뒤 RXACK 읽기 등) | 에뮬레이터에서 모두 잡힘 |
+| 독립 재실행 (이 저장소 위치에서) | QEMU 11/11, Renode 11/11, cosim 11/11 MATCH |
+
+RTL 대조에서 나온 실제 차이는 모두 에뮬레이터에 반영했습니다. 반영 전에는 에뮬레이터가 실리콘 버그를
+숨기고 있었습니다.
+
+1. **I2C SR.BUSY:** RTL은 START부터 STOP까지 1인데 에뮬레이터에는 없었습니다. `bus_busy` 역할을 추가했습니다.
+2. **STOP 뒤 RXACK:** 이 i2c 코어는 STOP이 나오면 RXACK를 지웁니다.
+   - STA|WR|STO 한 번에 보내고 RXACK를 보는 펌웨어는 실리콘에서 없는 장치도 ACK로 봅니다.
+   - `stop_clears_nack`를 추가했고, 이제 그 펌웨어는 에뮬레이터에서도 틀립니다.
+3. **읽기 뒤 RXACK:** 읽기 뒤 RXACK는 마스터가 보낸 ACK 비트입니다. 새 세션이 cosim으로 찾았습니다.
+   `send_nack` 역할과 `read_sets_nack`을 추가했습니다.
+
+그 밖에 이번에 추가한 것:
+
+- **런타임(두 실행기):** 16550 표준 모델, 레지스터 뱅크, 같은 오프셋의 읽기 전용/쓰기 전용 쌍,
+  `clears`, AND mirror, `clock_gate`, one-shot이 EN을 끄는 타이머.
+- **검증된 IP 정의:** [ip-library/opencores](ip-library/README.md).
+- **스킬과 플레이북:** cosim 스킬, RTL cross-check 플레이북, [가이드 7장](docs/guide/07-check-against-rtl.md).
+- **CI:** Linux에서 RS3100 cosim을 돌립니다.
+
+이름은 이번에 chipemu에서 EAC(Emulate Any Chip)로 바꿨습니다.
+
+## v0.3까지 확인한 것 (Linux, QEMU 8.2.2, Renode 1.15.3, GCC 13)
 
 예시 칩 두 개(설계 문서에서 만든 가상 칩):
 
@@ -141,16 +192,24 @@ PCLK 분주)를 모두 잡았고, 그중 하나는 EAC 런타임의 실제 빈�
 (`!REG.FIELD`)과 one-shot 타이머 재시작 버그 수정으로 메웠고, 결과물은
 [examples/acceptance/nx2200](examples/acceptance/nx2200/README.md)에 있습니다.
 
-회귀 전체: 두 실행기에서 각각 17개 테스트 통과(demo_m4 1, demo_a53 1, STM32F4 ST 예제 8, NX2200 7).
+회귀 전체(v0.4): 두 실행기에서 각각 28개 테스트 통과(demo_m4 1, demo_a53 1, STM32F4 ST 예제 8,
+NX2200 7, RS3100 11). RS3100 11개는 RTL 대조까지 MATCH입니다. Windows(MSYS2로 빌드한 QEMU)에서도
+GitHub Actions로 Cortex-M 예제가 통과합니다.
 
 ## 아직 안 된 것 / 확인 못 한 것
 
 - **armcc / armclang 실물**: 라이선스와 Arm 다운로드 서버 접근이 필요합니다. 자기 PC에서
   `eac build --toolchain armclang --toolchain-path <bin>`으로 쓰면 됩니다. armlib를 쓸 때는
   semihosting 비활성화(`__use_no_semihosting`) 등 조정이 필요할 수 있습니다.
-- **Windows**: Python 쪽은 Windows 경로(서브프로세스, 표준 입력 스레드, `.exe`)를 고려해 작성했고,
-  MSYS2로 QEMU를 빌드해 테스트하는 CI(`.github/workflows/ci.yml`)를 넣었지만 아직 실행하지 못했습니다.
-  GitHub 저장소가 생기면 Actions에서 바로 돕니다.
+- **Windows**: GitHub Actions(windows-latest, MSYS2로 QEMU 빌드)에서 Cortex-M 예제 테스트가 통과합니다.
+  Renode와 cosim은 Linux에서만 확인했습니다.
+- **cosim의 범위**:
+  - CPU는 시뮬레이션하지 않고 주변장치 버스 포트부터 재생합니다. CPU 코어와 AHB 브리지는 대상이 아닙니다.
+  - 기록은 QEMU 실행기에서만 됩니다.
+  - Icarus는 약 2만 사이클/초라 25ms짜리 테스트에 몇 분이 걸립니다. Verilator(`--sim verilator`, 5.020)로도
+    같은 기록이 MATCH임을 개발용 RS3100 펌웨어 하나로 확인했습니다.
+  - 전송 시간과 baud 정확도는 에뮬레이터가 모델링하지 않습니다. cosim의 "RTL에서 시간이 걸린 곳" 표가
+    그 정보를 대신 줍니다.
 - 범위 제한: GICv3, DMA, 클럭 트리(클럭은 고정값), 다중 코어 부팅, 전송 지연은 미지원.
   전송은 즉시 완료되고 `busy`는 항상 0입니다. Renode에서는 시작에 약 5초가 더 걸립니다(C# 컴파일).
 
@@ -158,23 +217,27 @@ PCLK 분주)를 모두 잡았고, 그중 하나는 EAC 런타임의 실제 빈�
 
 ```
 .claude-plugin/plugin.json      플러그인 정의
-skills/emu-mode/                정문 모드: SKILL.md, worker.md, playbooks/ 10개, references/
+skills/emu-mode/                정문 모드: SKILL.md, worker.md, playbooks/ 11개, references/
 skills/principle-*/             원칙 10개 (한 원칙당 스킬 하나)
-skills/<workflow>/              spec-from-docs, spec-from-rtl, model-ip, triage, board-device, swarm,
+skills/<workflow>/              spec-from-docs, spec-from-rtl, model-ip, cosim, triage, board-device, swarm,
                                 interrogate-spec, show-me-your-work, create/maintain-chip-skill,
                                 setup, emu-help
 agents/                         emu-agent (위임), spec-auditor (읽기 전용 감사)
 docs/architecture.md            pstack 분석과 eac 대응표
-docs/guide/                     한국어 사용 가이드 6장
+docs/guide/                     한국어 사용 가이드 7장
 scripts/check_plugin.py         플러그인 구조 검사 (스킬 참조, 플레이북 목록, 원칙 색인, 역할 순서)
-eac/                        Python 패키지 (사양, 생성기, 호스트 브리지, CLI)
+eac/                            Python 패키지 (사양, 생성기, 호스트 브리지, CLI, cosim)
 runtime/qemu/                   QEMU에 넣는 범용 머신과 주변장치 런타임 (C)
 runtime/renode/                 같은 사양을 읽는 Renode 주변장치 (C#, Renode가 로드 시 컴파일)
-eac/host/models/            model: host 용 Python 모델 (registers, stm32_i2c_v1, stm32_exti)
+eac/host/models/                model: host 용 Python 모델 (registers, stm32_i2c_v1, stm32_exti)
+eac/cosim/                      eac cosim: cocotb 재생기 (버스 BFM, I2C/SPI/UART 핀 모델)
+ip-library/                     RTL과 대조한 재사용 IP 정의 (OpenCores uart16550, i2c, simple_spi, gpio)
 .github/workflows/ci.yml        Linux(QEMU+Renode)와 Windows(MSYS2 QEMU) 회귀
 examples/ip/                    재사용 IP 정의 6종
 examples/chips/                 예시 칩 3종 (설계 문서 칩 2종 + ST STM32F407 SVD 기반)
 examples/firmware/              공용 테스트 앱 + 칩별 포트, 장치 정의, 테스트
 examples/inputs/                IP-XACT, RTL 가져오기 예시
+examples/rtl/rs3100/             RTL만 있는 예시 칩 (자체 RTL + OpenCores IP 가져오기 스크립트, 보드 문서)
 examples/acceptance/nx2200/     정문 모드 실증 결과 (데이터시트 → 칩, 펌웨어, 테스트)
+examples/acceptance/rs3100/     정문 모드 실증 결과 (RTL → 칩, 펌웨어, 테스트, RTL 대조)
 ```

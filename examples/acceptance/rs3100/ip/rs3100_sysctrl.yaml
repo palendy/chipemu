@@ -1,0 +1,57 @@
+ip_name: RS3100_SYSCTRL
+doc: "rtl/rs3100_sysctrl.v (in-house system control block). Word registers, decode on wb_adr[4:2] (:60-65,97-104)"
+model: generic
+size: 0x1000   # rtl/rs3100_periph.v:2,57 4 KB per block. Only wb_adr[4:0] reaches the block (:97), see assumptions
+registers:
+  - name: CHIPID
+    offset: 0x00
+    access: ro
+    reset: 0x31000A01
+    doc: "rs3100_sysctrl.v:98 read mux 3'd0 = CHIP_ID; :12 parameter CHIP_ID = 32'h3100_0A01, not overridden at rs3100_periph.v:95; no write decode"
+  - name: RSTSTAT
+    offset: 0x04
+    reset: 0x1
+    doc: "rs3100_sysctrl.v:99 read {29'h0, rststat}; :50 por_n sets 3'b001; :60-61 write 1 clears"
+    fields:
+      - {name: POR, bits: 0, access: w1c, reset: 1, doc: "rs3100_sysctrl.v:6,50 power-on; :61 rststat & ~wb_dat_w"}
+      - {name: WDT, bits: 1, access: w1c, reset: 0, doc: "rs3100_sysctrl.v:54-55 set by wdt_rst; tied 0 at rs3100_periph.v:96, so never set in this chip"}
+      - {name: SW,  bits: 2, access: w1c, reset: 0, doc: "rs3100_sysctrl.v:56-57 set when a SWRST request resets the system"}
+  - name: SWRST
+    offset: 0x08
+    access: wo
+    reset: 0x0
+    doc: "rs3100_sysctrl.v:64,77 writing 0x5A5A0001 requests a system reset; :103 reads 0"
+  - name: CLKEN
+    offset: 0x0C
+    reset: 0x10
+    doc: "rs3100_sysctrl.v:78-79 write wb_dat_w[4:0]; :100 read; :33,71 reset 5'b1_0000 (only TIMER0)"
+    fields:
+      - {name: UART0,  bits: 0, access: rw, reset: 0, doc: "rs3100_sysctrl.v:32 CLK_UART0 = 0"}
+      - {name: I2C0,   bits: 1, access: rw, reset: 0, doc: "rs3100_sysctrl.v:32 CLK_I2C0 = 1"}
+      - {name: SPI0,   bits: 2, access: rw, reset: 0, doc: "rs3100_sysctrl.v:32 CLK_SPI0 = 2"}
+      - {name: GPIO0,  bits: 3, access: rw, reset: 0, doc: "rs3100_sysctrl.v:32 CLK_GPIO0 = 3"}
+      - {name: TIMER0, bits: 4, access: rw, reset: 1, doc: "rs3100_sysctrl.v:32 CLK_TIMER0 = 4; :33 reset 1"}
+  - name: CLKRDY
+    offset: 0x10
+    access: ro
+    reset: 0x10
+    doc: "rs3100_sysctrl.v:101 read {27'h0, rdy_q}; :72 reset = CLKEN_RESET; :80-87 each bit follows CLKEN after RDY_DELAY (16, :13) clocks. Bit order used by the interconnect: rs3100_periph.v:60-62"
+    fields:
+      - {name: UART0,  bits: 0, access: ro, reset: 0, doc: "rs3100_periph.v:61 rdy_uart = clkrdy[0]"}
+      - {name: I2C0,   bits: 1, access: ro, reset: 0, doc: "rs3100_periph.v:61 rdy_i2c = clkrdy[1]"}
+      - {name: SPI0,   bits: 2, access: ro, reset: 0, doc: "rs3100_periph.v:62 rdy_spi = clkrdy[2]"}
+      - {name: GPIO0,  bits: 3, access: ro, reset: 0, doc: "rs3100_periph.v:62 rdy_gpio = clkrdy[3]"}
+      - {name: TIMER0, bits: 4, access: ro, reset: 1, doc: "rs3100_periph.v:61 rdy_timer = clkrdy[4]"}
+  - name: SCRATCH
+    offset: 0x14
+    access: rw
+    reset: 0x0
+    doc: "rs3100_sysctrl.v:62-63 write; :102 read; :51 cleared by por_n only"
+mirrors:
+  "CLKRDY[4:0]": "CLKEN[4:0]"     # rs3100_sysctrl.v:80-87 rdy_q follows clken_q
+assumptions:
+  - "CLKRDY follows CLKEN at once in the emulator. In the RTL it takes RDY_DELAY = 16 clocks (rs3100_sysctrl.v:13,80-87), and until then the block reads 0 and drops writes (rs3100_periph.v:65-70). Firmware must poll CLKRDY after writing CLKEN; firmware that does not will pass on the emulator and fail on silicon. `eac cosim` shows it as a DIFF"
+  - "SWRST is a plain write-only register in the emulator: writing the key 0x5A5A0001 does not reset the emulated chip and never sets RSTSTAT.SW (RTL: rs3100_sysctrl.v:56-57,64,77; rs3100_top.v:37). Bring-up firmware does not use SWRST"
+  - "RSTSTAT and SCRATCH are reset by por_n only (rs3100_sysctrl.v:49-52); the emulator has one reset, which equals power-on"
+  - "The block decodes only wb_adr[4:2] (rs3100_sysctrl.v:97), so the six registers repeat every 0x20 bytes through the 4 KB block and 0x18/0x1C read 0. The emulator has no aliases: offsets from 0x18 up are logged as unmodelled"
+  - "Byte and halfword writes act on the whole 32-bit register in the RTL (no wb_sel port, rs3100_sysctrl.v:20-25); the emulator merges by byte lane. Use 32-bit accesses"

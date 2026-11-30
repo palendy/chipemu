@@ -1,0 +1,100 @@
+ip_name: OC_I2C_MASTER
+doc: "rtl/ip/i2c/rtl/verilog (OpenCores i2c master with slave mode: i2c_master_top.v rev 1.12, i2c_master_byte_ctrl.v, i2c_master_bit_ctrl.v). 8-bit registers at a 4-byte stride: rtl/rs3100_periph.v:11-13,121 .wb_adr_i(wb_adr[4:2]), data on bits [7:0] (:88,121)"
+# Behaviour: a Python model on the PC, firmware/bringup/rs3100_models.py (class OcI2cMaster),
+# written from the RTL cited there. The built-in `i2c` model with address_in_tx and
+# stop_clears_nack was tried first and left one `eac cosim` difference (SR.RXACK after a
+# read command, i2c_master_byte_ctrl.v:484); it also cannot gate CR on CTR.EN
+# (i2c_master_top.v:213) or show SR.TIP. What the host model does:
+#   - STA+WR sends TXR as the address byte (addr<<1 | R/W): i2c_master_top.v:228,231,255
+#   - any START or STOP clears RXACK: i2c_master_bit_ctrl.v:720; i2c_master_byte_ctrl.v:264,273
+#   - RXACK after RD = the CR.ACK bit the master sent: i2c_master_byte_ctrl.v:463,484
+#   - CR ignored while CTR.EN = 0: i2c_master_top.v:213
+#   - SR.TIP = 1 (and BUSY still 1 after STO) until SR has been read once, then the result
+model: host
+host_model: "rs3100_models:OcI2cMaster"
+size: 0x1000   # rtl/rs3100_periph.v:2,57 4 KB per block
+registers:
+  - name: PRERLO
+    offset: 0x00
+    access: rw
+    reset: 0xFF
+    doc: "i2c_master_top.v:197 write prer[7:0]; :167 read; :182 reset 16'hffff"
+  - name: PRERHI
+    offset: 0x04
+    access: rw
+    reset: 0xFF
+    doc: "i2c_master_top.v:198 write prer[15:8]; :168 read; :182 reset 16'hffff"
+  - name: CTR
+    offset: 0x08
+    reset: 0x0
+    doc: "i2c_master_top.v:199 write ctr (all 8 bits stored); :169 read; :183 reset 0"
+    fields:
+      - {name: EN,       bits: 7, access: rw, doc: "i2c_master_top.v:237 core_en; :213 CR is only written while EN = 1"}
+      - {name: IEN,      bits: 6, access: rw, doc: "i2c_master_top.v:238; :315 wb_inta_o = irq_flag && ien"}
+      - {name: SLAVE_EN, bits: 5, access: rw, doc: "i2c_master_top.v:239 slave_en"}
+      - {name: RSVD,     bits: "4:0", access: rw, doc: "i2c_master_top.v:199 stored and read back, no function"}
+  - name: TXR
+    offset: 0x0C
+    access: wo
+    reset: 0x0
+    doc: "i2c_master_top.v:200 write txr; :184 reset 0. Read at this offset is RXR"
+  - name: RXR
+    offset: 0x0C
+    access: ro
+    reset: 0x0
+    doc: "i2c_master_top.v:170 read rxr = byte controller shift register (:258; i2c_master_byte_ctrl.v:202,213)"
+  - name: CR
+    offset: 0x10
+    access: wo
+    reset: 0x0
+    doc: "i2c_master_top.v:213-214 write cr while core_en; :208 reset 0. Read at this offset is SR"
+    fields:
+      - {name: STA,     bits: 7, access: trigger, doc: "i2c_master_top.v:228; :219-220 cleared when the command is done"}
+      - {name: STO,     bits: 6, access: trigger, doc: "i2c_master_top.v:229; :220"}
+      - {name: RD,      bits: 5, access: trigger, doc: "i2c_master_top.v:230; :220"}
+      - {name: WR,      bits: 4, access: trigger, doc: "i2c_master_top.v:231; :220"}
+      - {name: ACK,     bits: 3, access: wo,      doc: "i2c_master_top.v:232 ack_in: 1 = send NACK after a read byte (i2c_master_byte_ctrl.v:463,489)"}
+      - {name: SL_CONT, bits: 1, access: trigger, doc: "i2c_master_top.v:233 slave continue; :218 self-clearing"}
+      - {name: IACK,    bits: 0, access: trigger, doc: "i2c_master_top.v:234; :299-300 clears irq_flag; :223 self-clearing"}
+  - name: SR
+    offset: 0x10
+    access: ro
+    reset: 0x0
+    doc: "i2c_master_top.v:171 read sr; :318-325 bit assignment; :279-283 reset 0"
+    fields:
+      - {name: RXACK,           bits: 7, access: ro, doc: "i2c_master_top.v:318,296: 1 = no acknowledge from the target"}
+      - {name: BUSY,            bits: 6, access: ro, doc: "i2c_master_top.v:319; i2c_master_bit_ctrl.v:338 set by START, cleared by STOP"}
+      - {name: AL,              bits: 5, access: ro, doc: "i2c_master_top.v:320,295 arbitration lost"}
+      - {name: SLAVE_MODE,      bits: 4, access: ro, doc: "i2c_master_top.v:321"}
+      - {name: SLAVE_DAT_AVAIL, bits: 3, access: ro, doc: "i2c_master_top.v:322"}
+      - {name: SLAVE_DAT_REQ,   bits: 2, access: ro, doc: "i2c_master_top.v:323"}
+      - {name: TIP,             bits: 1, access: ro, doc: "i2c_master_top.v:324,297 tip = rd | wr"}
+      - {name: IF,              bits: 0, access: ro, doc: "i2c_master_top.v:325,299-300 set when a command is done, cleared by CR.IACK"}
+  - name: TXR_DBG
+    offset: 0x14
+    access: ro
+    reset: 0x0
+    doc: "i2c_master_top.v:172 read txr (debug)"
+  - name: CR_DBG
+    offset: 0x18
+    access: ro
+    reset: 0x0
+    doc: "i2c_master_top.v:173 read cr (debug)"
+  - name: SLADR
+    offset: 0x1C
+    reset: 0x7E
+    doc: "i2c_master_top.v:201 write sladr = wb_dat_i[6:0]; :174 read {1'b0, sladr}; :185,82 reset DEFAULT_SLAVE_ADDR 7'b111_1110 (not overridden at rtl/rs3100_periph.v:119)"
+    fields:
+      - {name: ADDR, bits: "6:0", access: rw, reset: 0x7E, doc: "i2c_master_top.v:201,174"}
+assumptions:
+  - "Command timing is not modelled in clocks. In the emulator a command's bus operations happen at the CR write and the result (RXACK, RXR, BUSY cleared, IF) appears after SR has been read once with TIP = 1 (or BUSY = 1 after STO). In the RTL a byte takes about 4600 clocks at PRER = 99 (measured in `eac cosim`). Firmware must poll SR.TIP after RD/WR and SR.BUSY after STO; firmware that does not reads stale values on both"
+  - "SR.RXACK reads 0 after any STOP and during any command with STA, because the byte controller is reset by START/STOP detection (i2c_master_bit_ctrl.v:720; i2c_master_byte_ctrl.v:264,273). Firmware must read RXACK after the byte and before it issues STO. A command WR|STO cannot report a NACK. Modelled"
+  - "After a read command SR.RXACK shows the acknowledge bit the master itself sent (i2c_master_byte_ctrl.v:463,484): 1 after RD with CR.ACK = 1. Modelled; firmware should not use RXACK after a read"
+  - "The model sets SR.IF when any command completes, STO alone included. For STO alone the RTL was not traced to the `done` pulse (the STOP condition resets the byte controller while it waits for it, i2c_master_byte_ctrl.v:264,491-499); assumed. Bring-up firmware never clears IF, so the tests cannot tell"
+  - "SCL rate is not modelled. RTL: the bit controller steps once every PRER+1 clocks (i2c_master_bit_ctrl.v:216-232) and one bit takes 5 steps (idle plus four states, :416-426,547-572), so SCL = clk / (5 * (PRER + 1)): PRER = 99 for 100 kHz at 50 MHz"
+  - "The board device is not told whether the master acknowledged a read byte (CR.ACK); it only changes SR.RXACK"
+  - "A command STA|RD without WR, and a CR write while a command is in progress, are not modelled: the model prints a warning line and tests/test_6_rules.py fails on it"
+  - "Slave mode (CTR.SLAVE_EN, SLADR match, SR.SLAVE_*, CR.SL_CONT), arbitration loss (SR.AL) and clock stretching are not modelled: those bits read 0"
+  - "Only wb_adr[4:2] reaches the core (rtl/rs3100_periph.v:121): the eight registers repeat every 0x20 bytes in the RTL. The model reports offsets from 0x20 up, and unaligned offsets, as unmodelled"
+  - "Writes to PRERLO/PRERHI are accepted with CTR.EN = 1 in both RTL and emulator"
+  - "Every access to this block is a round trip to the Python model, so I2C0 is slower than the other blocks on the emulator"

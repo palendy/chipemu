@@ -25,7 +25,7 @@ From the SoC top: interconnect address decode gives each instance's `base` and `
 Standard IP inside the RTL has a built-in model; use it instead of rebuilding it from roles:
 
 - 16550-compatible UART (OpenCores uart16550, DesignWare APB UART, 8250): `model: ns16550`, `reg_shift` from the integration (byte stride 0, word stride 2), no register list.
-- OpenCores i2c_master: `model: i2c`, split `TXR`/`RXR` and `CR`/`SR` at the same offsets, `address_in_tx: true`, `clears: {CR.IACK: SR.IF}`, `bus_busy: SR.BUSY`, `busy: SR.TIP`, `done: SR.IF`, `nack: SR.RXACK`. The freecores version with slave mode resets its byte controller on every START/STOP: add `stop_clears_nack: true`.
+- OpenCores i2c_master: start from `ip-library/opencores/i2c_master.yaml` (built-in `i2c` model checked against the RTL with `eac cosim`): split `TXR`/`RXR` and `CR`/`SR` at the same offsets, `address_in_tx`, `stop_clears_nack` (the freecores version with slave mode resets its byte controller on every START/STOP), `read_sets_nack` with `send_nack: CR.ACK`, `enable: CTR.EN`, `bus_busy: SR.BUSY`, `clears: {CR.IACK: SR.IF}`. Check the version you have against the file's citations.
 - Interconnect clock gating (a block answers only while a clock-ready bit is set): `clock_gate: SYSCTRL.CLKRDY.<block>`.
 - A status bit that follows a control bit after a delay (clock ready): `mirrors`; a write-any-value clear register: `clears`.
 

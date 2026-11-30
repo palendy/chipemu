@@ -1,0 +1,8 @@
+# eac project file for the RS3100 bring-up firmware (RS3100-EVK board, board/EVK.md rev B)
+chip: ../../chip.yaml
+toolchain: gcc            # GCC arm-none-eabi, Cortex-M3
+toolchain_path: ""
+build: make
+firmware: build/fw.elf
+devices: devices.py       # RS3100-EVK: 24LC256 EEPROM, W25Q128JV flash, LEDs, SW2
+tests: tests/test_*.py

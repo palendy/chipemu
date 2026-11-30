@@ -44,6 +44,7 @@ const char *const eac_role_names[CE_R__COUNT] = {
     "xfer_done", "cmd_done",
     "prescale",
     "bus_busy",
+    "send_nack",
 };
 
 #define TYPE_EAC_MACHINE MACHINE_TYPE_NAME("eac")
@@ -202,6 +203,7 @@ static CEPeriphDesc *desc_from_json(QDict *p)
     d->oneshot_clears_enable = jb(p, "oneshot_clears_enable", false);
     d->address_in_tx = jb(p, "address_in_tx", false);
     d->stop_clears_nack = jb(p, "stop_clears_nack", false);
+    d->read_sets_nack = jb(p, "read_sets_nack", false);
     d->reg_shift = ju(p, "reg_shift", 0);
 
     d->nregs = regs ? qlist_size(regs) : 0;
