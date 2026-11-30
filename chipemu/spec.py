@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import yaml
 
-from .roles import (CORES_A, CORES_M, KNOWN_IP_MODELS, MODELS, ROLES,
+from .roles import (CORES_A, CORES_M, INVERTIBLE_ROLES, KNOWN_IP_MODELS, MODELS, ROLES,
                     TRIGGER_ROLES, UART_MODELS)
 
 ACC_RO = 1
@@ -417,12 +417,23 @@ def _normalise_periph(p, family, cpu, rep):
         if role not in ROLES:
             rep.errors.append(f"{where}: unknown role {role!r}")
             continue
+        inv = isinstance(ref, str) and ref.lstrip().startswith("!")
+        if inv:
+            ref = ref.lstrip()[1:]
         try:
             idx, mask = _resolve_ref(ref, regs_by_name, f"{where} role {role}")
         except SpecError as e:
             rep.errors.append(str(e))
             continue
-        bind[role] = [idx + 1, mask]
+        if inv:
+            if role not in INVERTIBLE_ROLES:
+                rep.errors.append(f"{where}: role {role} cannot be inverted (only "
+                                  f"{', '.join(sorted(INVERTIBLE_ROLES))})")
+                continue
+            if bin(mask).count("1") != 1:
+                rep.errors.append(f"{where}: inverted role {role} -> !{ref} must be a one-bit field")
+                continue
+        bind[role] = [idx + 1, mask, 1] if inv else [idx + 1, mask]
         if role in TRIGGER_ROLES and role not in ("set", "clr"):
             r = regs_out[idx]
             if not (r["trigger"] & mask):

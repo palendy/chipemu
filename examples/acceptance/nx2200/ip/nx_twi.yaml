@@ -1,0 +1,65 @@
+ip_name: NX_TWI
+doc: "docs/NX2200-datasheet.md rev 0.7, §8 TWI0 (I2C master) register table and paragraph"
+model: i2c
+size: 0x1000   # DS §2 memory map: every peripheral block is 4 KB
+registers:
+  - name: ADDR
+    offset: 0x00
+    access: rw
+    reset: 0x0
+    doc: "DS §8 row ADDR: RW, reset 0x0"
+    fields:
+      - {name: ADDR, bits: "6:0", access: rw, doc: "DS §8 row ADDR '[6:0] 7-bit target address'"}
+      - {name: RD,   bits: 7,     access: rw, doc: "DS §8 row ADDR 'bit7 RD (1 = read transfer)'"}
+  - name: DATA
+    offset: 0x04
+    access: rw
+    reset: 0x0
+    doc: "DS §8 row DATA: RW, reset 0x0"
+    fields:
+      - {name: DATA, bits: "7:0", access: rw, doc: "DS §8 row DATA '[7:0] byte to send (WR) or byte received (RD)'"}
+  - name: CMD
+    offset: 0x08
+    access: wo
+    reset: 0x0
+    doc: "DS §8 row CMD: WO, reset 0x0"
+    fields:
+      - {name: START, bits: 0, access: trigger, doc: "DS §8 row CMD 'bit0 START (address phase)'"}
+      - {name: STOP,  bits: 1, access: trigger, doc: "DS §8 row CMD 'bit1 STOP'"}
+      - {name: WR,    bits: 2, access: trigger, doc: "DS §8 row CMD 'bit2 WR (send DATA)'"}
+      - {name: RD,    bits: 3, access: trigger, doc: "DS §8 row CMD 'bit3 RD (receive one byte into DATA)'"}
+  - name: STAT
+    offset: 0x0C
+    access: rw
+    reset: 0x0
+    doc: "DS §8 row STAT: RW, reset 0x0"
+    fields:
+      - {name: DONE, bits: 0, access: w1c, doc: "DS §8 row STAT 'bit0 DONE (write 1 to clear)'; §8 text: set when a command finishes"}
+      - {name: NACK, bits: 1, access: ro,  doc: "DS §8 row STAT 'bit1 NACK (RO, last byte not acknowledged)'"}
+      - {name: BUSY, bits: 2, access: ro,  doc: "DS §8 row STAT 'bit2 BUSY (RO)'"}
+  - name: IE
+    offset: 0x10
+    access: rw
+    reset: 0x0
+    doc: "DS §8 row IE: RW, reset 0x0"
+    fields:
+      - {name: DONEIE, bits: 0, access: rw, doc: "DS §8 row IE 'bit0 DONEIE'"}
+roles:
+  addr:     ADDR.ADDR     # DS §8 ADDR[6:0]
+  read_dir: ADDR.RD       # DS §8 ADDR bit7: R/W bit of the address phase
+  tx_data:  DATA.DATA     # DS §8 DATA (WR)
+  rx_data:  DATA.DATA     # DS §8 DATA (RD)
+  start:    CMD.START     # DS §8 CMD bit0
+  stop:     CMD.STOP      # DS §8 CMD bit1
+  write:    CMD.WR        # DS §8 CMD bit2
+  read:     CMD.RD        # DS §8 CMD bit3
+  done:     STAT.DONE     # DS §8 STAT bit0
+  nack:     STAT.NACK     # DS §8 STAT bit1
+  busy:     STAT.BUSY     # DS §8 STAT bit2
+  irq_en:   IE.DONEIE     # DS §8 IE bit0
+assumptions:
+  - "Commands complete instantly: BUSY always reads 0 and DONE is set as soon as CMD is written. Firmware cannot observe BUSY=1 on the emulator"
+  - "Interrupt line = STAT.DONE and IE.DONEIE (level). DS §8 names DONEIE but does not spell out the equation"
+  - "NACK is updated by START (address phase) and WR; with no device at the address START sets NACK and RD returns 0xFF. DS §8 only says 'last byte not acknowledged'"
+  - "Several CMD bits in one write run in the order START, WR, RD, STOP. DS §8 does not define combined commands; bring-up firmware issues one bit per write"
+  - "The master's ACK/NACK after a received byte is not modelled; DS §8 has no control for it"

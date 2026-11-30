@@ -1,0 +1,53 @@
+ip_name: NX_UART
+doc: "docs/NX2200-datasheet.md rev 0.7, §5 UART0 register table and paragraph"
+model: uart
+size: 0x1000   # DS §2 memory map: every peripheral block is 4 KB
+registers:
+  - name: CTRL
+    offset: 0x00
+    access: rw
+    reset: 0x0
+    doc: "DS §5 row CTRL: RW, reset 0x0"
+    fields:
+      - {name: EN,   bits: 0, access: rw, doc: "DS §5 row CTRL 'bit0 EN'"}
+      - {name: RXIE, bits: 1, access: rw, doc: "DS §5 row CTRL 'bit1 RXIE'; §5 text: interrupt when a received byte is available and RXIE is set"}
+  - name: STAT
+    offset: 0x04
+    access: ro
+    reset: 0x0
+    doc: "DS §5 row STAT: RO, reset 0x0"
+    fields:
+      - {name: TXBUSY,  bits: 0, access: ro, doc: "DS §5 row STAT 'bit0 TXBUSY: 1 while a byte is being sent; write TXD only when 0'"}
+      - {name: RXAVAIL, bits: 1, access: ro, doc: "DS §5 row STAT 'bit1 RXAVAIL: a byte is waiting in RXD'"}
+  - name: TXD
+    offset: 0x08
+    access: wo
+    reset: 0x0
+    doc: "DS §5 row TXD: WO, reset 0x0"
+    fields:
+      - {name: DATA, bits: "7:0", access: wo, doc: "DS §5 row TXD '[7:0] byte to send'"}
+  - name: RXD
+    offset: 0x0C
+    access: ro
+    reset: 0x0
+    doc: "DS §5 row RXD: RO, reset 0x0"
+    fields:
+      - {name: DATA, bits: "7:0", access: ro, doc: "DS §5 row RXD '[7:0] received byte; reading clears RXAVAIL'"}
+  - name: BAUD
+    offset: 0x10
+    access: rw
+    reset: 0x0
+    doc: "DS §5 row BAUD: RW, reset 0x0"
+    fields:
+      - {name: DIV, bits: "15:0", access: rw, doc: "DS §5 row BAUD '[15:0] divider = PCLK / baud'"}
+roles:
+  tx_data:   TXD.DATA       # DS §5 TXD: byte to send -> console
+  rx_data:   RXD.DATA       # DS §5 RXD: received byte, read pops it (clears RXAVAIL)
+  rx_valid:  STAT.RXAVAIL   # DS §5 STAT bit1
+  rx_irq_en: CTRL.RXIE      # DS §5 text: IRQ = RXAVAIL and RXIE
+  tx_ready:  "!STAT.TXBUSY"  # DS §5 STAT bit0: TXBUSY is 1 while sending, so ready = !TXBUSY
+assumptions:
+  - "TXBUSY always reads 0: a byte written to TXD reaches the console instantly, so firmware never sees TXBUSY=1 (DS §5 says it is 1 while a byte is being sent)"
+  - "CTRL.EN is stored but not enforced: the model transmits and receives even with EN=0. DS §5 does not say what EN=0 does"
+  - "BAUD is stored but has no effect; the console has no baud rate. A wrong divider is not detected"
+  - "RX is a 16-byte FIFO in the model, so RXAVAIL stays 1 after an RXD read while more bytes are queued. DS §5 describes a single RXD byte ('reading clears RXAVAIL') and no overrun flag; what silicon does with a second byte before RXD is read is not stated"

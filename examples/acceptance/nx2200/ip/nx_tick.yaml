@@ -1,0 +1,44 @@
+ip_name: NX_TICK
+doc: "docs/NX2200-datasheet.md rev 0.7, §6 TICK timer register table and paragraph"
+model: timer
+size: 0x1000   # DS §2 memory map: every peripheral block is 4 KB
+registers:
+  - name: LOAD
+    offset: 0x00
+    access: rw
+    reset: 0x0
+    doc: "DS §6 row LOAD: RW, reset 0x0, [31:0] reload value"
+  - name: VALUE
+    offset: 0x04
+    access: ro
+    reset: 0x0
+    doc: "DS §6 row VALUE: RO, reset 0x0, [31:0] current count"
+  - name: CTRL
+    offset: 0x08
+    access: rw
+    reset: 0x0
+    doc: "DS §6 row CTRL: RW, reset 0x0"
+    fields:
+      - {name: RUN,     bits: 0, access: rw, doc: "DS §6 row CTRL 'bit0 RUN'"}
+      - {name: IE,      bits: 1, access: rw, doc: "DS §6 row CTRL 'bit1 IE (interrupt enable)'"}
+      - {name: ONESHOT, bits: 2, access: rw, doc: "DS §6 row CTRL 'bit2 ONESHOT'; §6 text: reloads and continues unless ONESHOT is set"}
+  - name: FLAG
+    offset: 0x0C
+    access: rw
+    reset: 0x0
+    doc: "DS §6 row FLAG: RW, reset 0x0"
+    fields:
+      - {name: TF, bits: 0, access: w1c, doc: "DS §6 row FLAG 'bit0 TF, write 1 to clear'; §6 text: set when the count reaches zero"}
+roles:
+  load:     LOAD        # DS §6 "counts down from LOAD"
+  count:    VALUE       # DS §6 VALUE current count (down-counting, DS §2 TICK note)
+  enable:   CTRL.RUN    # DS §6 CTRL bit0
+  irq_en:   CTRL.IE     # DS §6 CTRL bit1
+  irq_flag: FLAG.TF     # DS §6 FLAG bit0
+  periodic: "!CTRL.ONESHOT"   # DS §6: reloads "unless ONESHOT is set", so periodic = !ONESHOT
+assumptions:
+  - "After a one-shot period the timer stays stopped with RUN still 1 until RUN is cleared and set again or LOAD is written. DS §6 does not say whether RUN clears itself"
+  - "Interrupt line = FLAG.TF and CTRL.IE (level). DS §6 names IE as 'interrupt enable' but does not spell out the equation"
+  - "In the model the first TF comes LOAD counts after start and later TF events are LOAD+1 counts apart (QEMU ptimer, wrap after one period). DS §6 does not say whether the period is LOAD or LOAD+1 PCLK cycles"
+  - "VALUE reads 0 while the timer is stopped, and LOAD=0 with RUN=1 never sets TF in the model. DS §6 describes neither case"
+  - "The count restarts from LOAD when RUN goes 0->1 and when LOAD is written. DS §6 does not describe either case"

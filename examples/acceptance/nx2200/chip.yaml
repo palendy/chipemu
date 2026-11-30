@@ -1,0 +1,54 @@
+# chipemu chip description for the NX2200 "Nexa" IoT microcontroller.
+# Source for every value: docs/NX2200-datasheet.md (Preliminary datasheet, rev 0.7),
+# cited below as DS §<section>. Anything the datasheet does not state is `assumed:`.
+chip:
+  name: nx2200
+  title: NX2200 "Nexa" IoT microcontroller
+  docs:
+    - "docs/NX2200-datasheet.md (Preliminary datasheet, rev 0.7; no date in the document)"
+  # Inventory: this datasheet is the only input. No RTL, IP-XACT, vendor header or SVD.
+
+cpu:
+  core: cortex-m33          # DS §1 "built around an Arm Cortex-M33 core"
+  clock_hz: 64_000_000      # DS §1 "HCLK = 64 MHz after reset"
+  nvic_irqs: 32             # DS §3 "The NVIC implements 32 external interrupt lines"
+  reset_vector: 0x0         # DS §2 FLASH row "Boot: vector table at 0x0"
+  assumed: "FPU, DSP extension and MPU/SAU region counts are not stated in DS §1; the emulator's cortex-m33 has FPU+DSP+TrustZone and resets in Secure state (Secure reset is DS §1). Bring-up firmware is built soft-float and never leaves Secure state"
+
+memory:                     # DS §2 memory map
+  - {name: FLASH, kind: flash, base: 0x00000000, size: 512K}   # DS §2 row FLASH
+  - {name: SRAM,  kind: ram,   base: 0x20000000, size: 128K}   # DS §2 row SRAM
+
+peripherals:
+  # base and size: DS §2 memory map (each block 4 KB). irq: DS §3 table, column
+  # header "IRQn" under "Interrupts (NVIC)" = NVIC external interrupt number, used as is.
+  - name: SYSCON            # DS §2 row SYSCON; no row in DS §3, so no irq
+    ip: ip/nx_syscon.yaml
+    base: 0x50000000
+    size: 0x1000
+
+  - name: UART0             # DS §2 row UART0
+    ip: ip/nx_uart.yaml
+    base: 0x50001000
+    size: 0x1000
+    irq: 10                 # DS §3 table row "10 | UART0"
+    assumed: "irq 10 because the DS §3 interrupt table says IRQn 10, but DS §5 text says 'UART0 raises interrupt line 9'. The two passages contradict; the table is taken as authoritative. Design team must confirm. Bring-up firmware does not use the UART interrupt"
+
+  - name: TICK              # DS §2 row TICK
+    ip: ip/nx_tick.yaml
+    base: 0x50002000
+    size: 0x1000
+    irq: 11                 # DS §3 table row "11 | TICK"
+    clock_hz: 32_000_000    # DS §6 "counts down ... at the PCLK rate"; DS §4 PCLK = HCLK / (PCLKDIV + 1), PCLKDIV reset 0x1; DS §1 HCLK = 64 MHz -> 32 MHz
+    assumed: "TICK input clock is fixed at the reset-time PCLK (32 MHz). A firmware write to SYSCON.PCLKDIV does not change the emulated TICK rate (no cross-block clock link in the model)"
+
+  - name: PORT0             # DS §2 row PORT0; no row in DS §3, so no irq
+    ip: ip/nx_port.yaml
+    base: 0x50003000
+    size: 0x1000
+
+  - name: TWI0              # DS §2 row TWI0
+    ip: ip/nx_twi.yaml
+    base: 0x50004000
+    size: 0x1000
+    irq: 12                 # DS §3 table row "12 | TWI0"

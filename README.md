@@ -127,13 +127,21 @@ PC 쪽 상대 장치가 실제로 받은 데이터입니다.
 | SPI_FullDuplex_ComPolling / ComIT | 전이중 교환 데이터, 성공 LED | 통과 | 통과 |
 
 이 과정에서 드러난 SVD 오류(USART SR 리셋값, rc_w0 비트, FPU 유무)는 chip.yaml에 출처와 함께
-`assumed:`로 고쳐 두었습니다. 회귀 전체: 두 실행기에서 각각 10개 테스트 통과.
+`assumed:`로 고쳐 두었습니다.
 
 armclang 대체 검증: armclang의 프런트엔드인 LLVM clang에 armclang과 같은 플래그를 주고 ld.lld로 링크한
 demo_m4가 에뮬레이터에서 `ALL TESTS PASSED`를 출력합니다. armlink와 scatter 파일, armcc(AC5)는
 라이선스가 없어 실행하지 못했습니다.
 
-E2E_PLACEHOLDER
+정문 모드 실증(사람 개입 없음): 플러그인만 설치한 새 Claude 세션에 가상 칩 NX2200(Cortex-M33)의
+데이터시트 한 장을 주고 "칩 정의, 부팅 펌웨어, 테스트까지"를 시켰습니다. 125턴 동안 질문 없이
+chip.yaml, IP 5개, GCC 펌웨어, 테스트 6개, 칩 전용 스킬을 만들었고, 따로 돌려 보니 QEMU와 Renode에서
+모두 통과했습니다. 데이터시트에 숨겨 둔 함정 네 가지(인터럽트 번호 모순, 극성이 반대인 상태 비트 두 개,
+PCLK 분주)를 모두 잡았고, 그중 하나는 chipemu 런타임의 실제 빈틈이었습니다. 그 빈틈은 반전 바인딩
+(`!REG.FIELD`)과 one-shot 타이머 재시작 버그 수정으로 메웠고, 결과물은
+[examples/acceptance/nx2200](examples/acceptance/nx2200/README.md)에 있습니다.
+
+회귀 전체: 두 실행기에서 각각 17개 테스트 통과(demo_m4 1, demo_a53 1, STM32F4 ST 예제 8, NX2200 7).
 
 ## 아직 안 된 것 / 확인 못 한 것
 
@@ -168,4 +176,5 @@ examples/ip/                    재사용 IP 정의 6종
 examples/chips/                 예시 칩 3종 (설계 문서 칩 2종 + ST STM32F407 SVD 기반)
 examples/firmware/              공용 테스트 앱 + 칩별 포트, 장치 정의, 테스트
 examples/inputs/                IP-XACT, RTL 가져오기 예시
+examples/acceptance/nx2200/     정문 모드 실증 결과 (데이터시트 → 칩, 펌웨어, 테스트)
 ```

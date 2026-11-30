@@ -41,8 +41,8 @@ jobs:
           echo "CHIPEMU_RENODE=$(ls -d $PWD/renode_*/)renode" >> "$GITHUB_ENV"
       - name: Examples on QEMU and Renode
         run: |
-          for d in demo_m4 demo_a53 stm32f4_discovery; do
-            ( cd examples/firmware/$d && chipemu build && chipemu test --backend qemu && chipemu test --backend renode )
+          for d in firmware/demo_m4 firmware/demo_a53 firmware/stm32f4_discovery acceptance/nx2200/firmware/bringup; do
+            ( cd examples/$d && chipemu build && chipemu test --backend qemu && chipemu test --backend renode )
           done
 
   windows:
@@ -76,6 +76,6 @@ jobs:
       - name: Cortex-M examples on QEMU for Windows
         run: |
           chipemu doctor
-          for d in demo_m4 stm32f4_discovery; do
-            ( cd examples/firmware/$d && chipemu build && chipemu test --backend qemu )
+          for d in firmware/demo_m4 firmware/stm32f4_discovery acceptance/nx2200/firmware/bringup; do
+            ( cd examples/$d && chipemu build && chipemu test --backend qemu )
           done

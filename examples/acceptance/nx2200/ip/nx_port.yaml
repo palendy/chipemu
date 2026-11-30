@@ -1,0 +1,49 @@
+ip_name: NX_PORT
+doc: "docs/NX2200-datasheet.md rev 0.7, §7 PORT0 (GPIO) register table; §2 '16 GPIO pins'"
+model: gpio
+size: 0x1000   # DS §2 memory map: every peripheral block is 4 KB
+registers:
+  - name: DOUT
+    offset: 0x00
+    access: rw
+    reset: 0x0
+    doc: "DS §7 row DOUT: RW, reset 0x0"
+    fields:
+      - {name: DOUT, bits: "15:0", access: rw, doc: "DS §7 row DOUT '[15:0] output levels'"}
+  - name: DIN
+    offset: 0x04
+    access: ro
+    reset: 0x0
+    doc: "DS §7 row DIN: RO, reset 0x0"
+    fields:
+      - {name: DIN, bits: "15:0", access: ro, doc: "DS §7 row DIN '[15:0] pin levels'"}
+  - name: DIR
+    offset: 0x08
+    access: rw
+    reset: 0x0
+    doc: "DS §7 row DIR: RW, reset 0x0"
+    fields:
+      - {name: DIR, bits: "15:0", access: rw, doc: "DS §7 row DIR '[15:0] 1 = output'"}
+  - name: DSET
+    offset: 0x0C
+    access: wo
+    reset: 0x0
+    doc: "DS §7 row DSET: WO, reset 0x0"
+    fields:
+      - {name: DSET, bits: "15:0", access: wo, doc: "DS §7 row DSET '[15:0] write 1 to set DOUT bits'"}
+  - name: DCLR
+    offset: 0x10
+    access: wo
+    reset: 0x0
+    doc: "DS §7 row DCLR: WO, reset 0x0"
+    fields:
+      - {name: DCLR, bits: "15:0", access: wo, doc: "DS §7 row DCLR '[15:0] write 1 to clear DOUT bits'"}
+roles:
+  out: DOUT.DOUT    # DS §7 DOUT
+  in:  DIN.DIN      # DS §7 DIN
+  dir: DIR.DIR      # DS §7 DIR
+  set: DSET.DSET    # DS §7 DSET
+  clr: DCLR.DCLR    # DS §7 DCLR
+assumptions:
+  - "DIR does not gate anything: the host board sees DOUT for every pin even when DIR=0 (DS §7: DIR '1 = output'), so firmware that forgets DIR still drives the pin on the emulator"
+  - "DIN returns only the host-driven inputs; it does not read back DOUT on output pins. DS §7 says DIN is 'pin levels' with no exception for outputs, so silicon probably reads back the driven level"

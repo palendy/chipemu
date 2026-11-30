@@ -65,6 +65,7 @@ typedef struct CEReg {
 typedef struct CEBind {
     int reg1;
     uint32_t mask;
+    bool inv;           /* one-bit role bound inverted ("!REG.FIELD") */
 } CEBind;
 
 /* dst field follows src field on every read (e.g. RCC HSERDY <- HSEON) */

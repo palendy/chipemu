@@ -188,7 +188,7 @@ static CEPeriphDesc *desc_from_json(QDict *p)
     for (int r = 0; r < CE_R__COUNT && bind; r++) {
         QList *b = qdict_haskey(bind, chipemu_role_names[r])
                        ? qdict_get_qlist(bind, chipemu_role_names[r]) : NULL;
-        if (b && qlist_size(b) == 2) {
+        if (b && (qlist_size(b) == 2 || qlist_size(b) == 3)) {
             QNum *n0 = qobject_to(QNum, qlist_peek(b));
             QListEntry *second = QTAILQ_NEXT(QTAILQ_FIRST(&b->head), next);
             QNum *n1 = qobject_to(QNum, second->value);
@@ -202,6 +202,7 @@ static CEPeriphDesc *desc_from_json(QDict *p)
             }
             d->bind[r].reg1 = reg1;
             d->bind[r].mask = mask;
+            d->bind[r].inv = qlist_size(b) == 3;
         }
     }
     return d;

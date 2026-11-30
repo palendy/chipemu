@@ -53,6 +53,12 @@ UART_MODELS = {"uart", "pl011"}
 # trigger-style roles: writing 1 performs an action; the bit never sticks
 TRIGGER_ROLES = {"start", "stop", "write", "read", "cmd_trigger", "set", "clr"}
 
+# one-bit flag/enable roles that may be bound inverted ("!REG.FIELD"): the role
+# is true when the bit is 0, e.g. periodic: "!CTRL.ONESHOT", tx_ready: "!STAT.TXBUSY"
+INVERTIBLE_ROLES = {"tx_ready", "rx_valid", "rx_irq_en", "tx_irq_en", "enable", "irq_en",
+                    "periodic", "read_dir", "nack", "done", "busy", "error",
+                    "data_ready", "xfer_done", "cmd_done"}
+
 CORES_M = ["cortex-m0", "cortex-m3", "cortex-m4", "cortex-m7", "cortex-m33",
            "cortex-m55"]
 CORES_A = ["cortex-a7", "cortex-a9", "cortex-a15", "cortex-a35", "cortex-a53",

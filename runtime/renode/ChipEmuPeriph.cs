@@ -215,6 +215,7 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
         {
             public int Reg1;
             public uint Mask;
+            public bool Inv;     // one-bit role bound inverted ("!REG.FIELD")
             public bool Bound => Reg1 > 0 && Mask != 0;
         }
 
@@ -285,7 +286,7 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
                 {
                     if(b.TryGetProperty(RoleNames[i], out var v))
                     {
-                        bind[i] = new Bind { Reg1 = v[0].GetInt32(), Mask = (uint)v[1].GetUInt64() };
+                        bind[i] = new Bind { Reg1 = v[0].GetInt32(), Mask = (uint)v[1].GetUInt64(), Inv = v.GetArrayLength() == 3 };
                     }
                 }
             }
@@ -318,11 +319,23 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
         bool RoleIn(string role, int idx) => Bound(role) && bind[R(role)].Reg1 - 1 == idx;
         static int Ctz(uint m) { var n = 0; while(((m >> n) & 1) == 0 && n < 32) n++; return n; }
 
-        uint BGet(Bind b) => b.Bound ? (values[b.Reg1 - 1] & b.Mask) >> Ctz(b.Mask) : 0;
+        uint BGet(Bind b)
+        {
+            if(!b.Bound)
+            {
+                return 0;
+            }
+            var v = (values[b.Reg1 - 1] & b.Mask) >> Ctz(b.Mask);
+            return b.Inv ? (v == 0 ? 1u : 0u) : v;
+        }
         void BSet(Bind b, uint v)
         {
             if(b.Bound)
             {
+                if(b.Inv)
+                {
+                    v = (v & 1) == 0 ? 1u : 0u;
+                }
                 values[b.Reg1 - 1] = (values[b.Reg1 - 1] & ~b.Mask) | ((v << Ctz(b.Mask)) & b.Mask);
             }
         }
@@ -335,6 +348,10 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
                 return Get(role);
             }
             var m = bind[R(role)].Mask;
+            if(bind[R(role)].Inv)
+            {
+                return (val & m) == 0 ? 1u : 0u;
+            }
             return (val & m) >> Ctz(m);
         }
         bool Hit(string role, int idx, uint val, uint bm) => RoleIn(role, idx) && (val & bm & bind[R(role)].Mask) != 0;
@@ -396,6 +413,7 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
                 {
                     timer.Enabled = false;
                     running = false;
+                    expired = true;
                 }
                 UpdateIrq();
             }
@@ -420,7 +438,11 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
                 timer.Limit = (ulong)load + 1;
                 timer.Mode = TimerPeriodic ? WorkMode.Periodic : WorkMode.OneShot;
             }
-            if(en && !running && load != 0)
+            if(!en)
+            {
+                expired = false;    // enable 1 -> 0 -> 1 re-arms a one-shot
+            }
+            if(en && !running && !expired && load != 0)
             {
                 timer.Value = timer.Limit;
                 timer.Enabled = true;
@@ -660,6 +682,10 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
                     }
                     break;
                 case "timer":
+                    if(RoleIn("load", idx))
+                    {
+                        expired = false;    // writing LOAD re-arms a one-shot
+                    }
                     TimerSync(RoleIn("load", idx) || RoleIn("prescale", idx));
                     break;
                 case "gpio":
@@ -702,6 +728,7 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
                     timer.Enabled = false;
                 }
                 running = false;
+                expired = false;
                 gpioOut = Get("out");
                 mmcRx.Clear();
                 mmcTx.Clear();
@@ -717,7 +744,7 @@ namespace Antmicro.Renode.Peripherals.ChipEmu
         readonly bool trace;
         string model;
         long size, clockHz;
-        bool countUp, periodicDefault, running;
+        bool countUp, periodicDefault, running, expired;
         int nirqs;
         List<Reg> regs;
         uint[] values;

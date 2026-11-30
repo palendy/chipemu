@@ -1,0 +1,18 @@
+ip_name: NX_SYSCON
+doc: "docs/NX2200-datasheet.md rev 0.7, §4 SYSCON register table (offsets, access, reset values)"
+model: generic
+size: 0x1000   # DS §2 memory map: every peripheral block is 4 KB
+registers:
+  - {name: CHIPID,   offset: 0x00, access: ro, reset: 0x22000001, doc: "DS §4 row CHIPID: RO, reset 0x2200_0001, part number and revision"}
+  - {name: PCLKDIV,  offset: 0x04, access: rw, reset: 0x00000001, doc: "DS §4 row PCLKDIV: RW, reset 0x1, PCLK = HCLK / (PCLKDIV + 1)"}
+  - name: RSTCAUSE
+    offset: 0x08
+    access: ro
+    reset: 0x00000001
+    doc: "DS §4 row RSTCAUSE: RO, reset 0x1"
+    fields:
+      - {name: POR, bits: 0, access: ro, doc: "DS §4 row RSTCAUSE 'bit0 POR'"}
+assumptions:
+  - "SYSCON is model generic: registers hold their values with no side effects. PCLKDIV is stored but does not rescale the emulated PCLK (TICK rate, UART baud)"
+  - "PCLKDIV field width is not given in DS §4; the whole 32-bit register is writable in the model"
+  - "RSTCAUSE always reads POR=1; other reset causes are not described in DS §4 and not modelled"

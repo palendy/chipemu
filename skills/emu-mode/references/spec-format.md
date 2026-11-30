@@ -74,10 +74,21 @@ registers:
     fields:
       - {name: START, bits: 0, access: trigger} # write 1 = action, reads back 0
 roles:                     # which register/field plays which part of the behaviour
-  tx_data: DATA.DATA       # forms: REG | REG.FIELD | REG[7:0]
+  tx_data: DATA.DATA       # forms: REG | REG.FIELD | REG[7:0] | !REG.FIELD (one bit, inverted)
 assumptions:
   - "applies to every chip that uses this IP"
 ```
+
+## Inverted roles
+
+A one-bit flag or enable role can be bound to a bit of the opposite meaning with `!`:
+`periodic: "!CTRL.ONESHOT"` (the timer is periodic while ONESHOT is 0), `tx_ready: "!STAT.TXBUSY"`.
+The emulator reads the role as 1 when the bit is 0 and writes the complement. Allowed for
+tx_ready, rx_valid, rx_irq_en, tx_irq_en, enable, irq_en, periodic, read_dir, nack, done, busy,
+error, data_ready, xfer_done, cmd_done; `chipemu validate` rejects other roles and wider fields.
+
+A one-shot timer (`periodic` reads 0) stops after its period and stays stopped, even while
+`enable` is 1, until `enable` goes 0 then 1 or LOAD is written.
 
 ## Behaviour models and roles
 

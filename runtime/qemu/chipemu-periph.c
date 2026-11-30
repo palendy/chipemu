@@ -50,6 +50,7 @@ struct CEPeriphState {
     /* timer */
     ptimer_state *timer;
     bool running;
+    bool expired;       /* one-shot period ended; stays stopped until re-armed */
     uint32_t tfreq;
 
     /* gpio */
@@ -90,34 +91,16 @@ static inline bool role_in(CEPeriphState *s, CERole r, int idx)
     return bound(s, r) && breg(s, r) == idx;
 }
 
-static uint32_t fget(CEPeriphState *s, CERole r)
-{
-    uint32_t m;
-    if (!bound(s, r)) {
-        return 0;
-    }
-    m = s->d->bind[r].mask;
-    return (s->regs[breg(s, r)] & m) >> ctz32(m);
-}
-
-static void fset(CEPeriphState *s, CERole r, uint32_t v)
-{
-    uint32_t m;
-    int i;
-    if (!bound(s, r)) {
-        return;
-    }
-    m = s->d->bind[r].mask;
-    i = breg(s, r);
-    s->regs[i] = (s->regs[i] & ~m) | ((v << ctz32(m)) & m);
-}
-
+/* field value of a binding; an inverted (one-bit) binding reads 1 when the
+ * bit is 0 and stores !v */
 static uint32_t bget(CEPeriphState *s, const CEBind *b)
 {
+    uint32_t v;
     if (b->reg1 <= 0 || !b->mask) {
         return 0;
     }
-    return (s->regs[b->reg1 - 1] & b->mask) >> ctz32(b->mask);
+    v = (s->regs[b->reg1 - 1] & b->mask) >> ctz32(b->mask);
+    return b->inv ? !v : v;
 }
 
 static void bset(CEPeriphState *s, const CEBind *b, uint32_t v)
@@ -125,8 +108,23 @@ static void bset(CEPeriphState *s, const CEBind *b, uint32_t v)
     if (b->reg1 <= 0 || !b->mask) {
         return;
     }
+    if (b->inv) {
+        v = !(v & 1);
+    }
     s->regs[b->reg1 - 1] = (s->regs[b->reg1 - 1] & ~b->mask) |
                            ((v << ctz32(b->mask)) & b->mask);
+}
+
+static uint32_t fget(CEPeriphState *s, CERole r)
+{
+    return bound(s, r) ? bget(s, &s->d->bind[r]) : 0;
+}
+
+static void fset(CEPeriphState *s, CERole r, uint32_t v)
+{
+    if (bound(s, r)) {
+        bset(s, &s->d->bind[r], v);
+    }
 }
 
 /* live status that does not depend on which register is read:
@@ -156,7 +154,7 @@ static uint32_t wval(CEPeriphState *s, CERole r, int idx, uint32_t val)
         return fget(s, r);
     }
     m = s->d->bind[r].mask;
-    return (val & m) >> ctz32(m);
+    return s->d->bind[r].inv ? !(val & m) : (val & m) >> ctz32(m);
 }
 
 /* trigger bit(s) of role r written as 1 in this access */
@@ -350,6 +348,7 @@ static void ce_timer_tick(void *opaque)
     }
     if (!ce_timer_periodic(s)) {
         s->running = false;
+        s->expired = true;
     }
     ce_update_irq(s);
 }
@@ -371,7 +370,10 @@ static void ce_timer_sync(CEPeriphState *s, bool load_written)
     if (load_written) {
         ptimer_set_limit(s->timer, load, 1);
     }
-    if (en && !s->running && load) {
+    if (!en) {
+        s->expired = false;     /* enable 1 -> 0 -> 1 re-arms a one-shot */
+    }
+    if (en && !s->running && !s->expired && load) {
         ptimer_set_limit(s->timer, load, 1);
         ptimer_run(s->timer, !ce_timer_periodic(s));
         s->running = true;
@@ -703,6 +705,9 @@ static void ce_write(void *opaque, hwaddr off, uint64_t val64, unsigned size)
         }
         break;
     case CE_TIMER:
+        if (role_in(s, CE_R_LOAD, idx)) {
+            s->expired = false; /* writing LOAD re-arms a one-shot */
+        }
         ce_timer_sync(s, role_in(s, CE_R_LOAD, idx) ||
                          role_in(s, CE_R_PRESCALE, idx));
         break;
@@ -763,6 +768,7 @@ static void ce_reset(DeviceState *dev)
         ptimer_transaction_commit(s->timer);
     }
     s->running = false;
+    s->expired = false;
     s->tfreq = 0;
     s->gpio_out = fget(s, CE_R_OUT);
     if (s->mmc_rx) {

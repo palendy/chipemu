@@ -1,0 +1,8 @@
+# chipemu project file for the NX2200 bring-up firmware (NX2200-EVK board)
+chip: ../../chip.yaml
+toolchain: gcc            # GCC arm-none-eabi, Cortex-M33
+toolchain_path: ""
+build: make
+firmware: build/fw.elf
+devices: devices.py       # NX2200-EVK: LED1, user button, temperature sensor
+tests: tests/test_*.py
