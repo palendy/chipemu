@@ -1,3 +1,13 @@
+14:44:52.9136 [INFO] Loaded monitor commands from: /opt/renode-dl/renode_1.15.3-dotnet_portable/scripts/monitor.py
+14:44:52.9217 [WARNING] On dotnet configuration option "collapse-repeated-log-entries" is not supported in console mode on unix-like system. It will be set to false.
+Renode, version 1.15.3.15131 (03756cb5-202409171022)
+
+(monitor) include @/home/claude/chipemu/examples/acceptance/nx2200/firmware/bringup/build/eac/renode/run.resc
+14:44:52.9801 [INFO] Including script: /home/claude/chipemu/examples/acceptance/nx2200/firmware/bringup/build/eac/renode/run.resc
+14:44:55.7294 [INFO] System bus created.
+Starting emulation...
+14:44:57.7156 [INFO] cpu: Setting initial values: PC = 0xC5, SP = 0x20020000.
+14:44:57.7179 [INFO] nx2200: Machine started.
 [eac] SYSCON R PCLKDIV    = 0x00000001
 [eac] UART0 W BAUD       <- 0x00000115
 [eac] UART0 W CTRL       <- 0x00000001
@@ -178,6 +188,7 @@
 [eac] UART0 W TXD        <- 0x0000000d
 [eac] UART0 R STAT       = 0x00000000
 [eac] UART0 W TXD        <- 0x0000000a
+(nx2200) [eac] TICK timer period elapsed
 [eac] TICK W FLAG       <- 0x00000001
 [eac] PORT0 W DSET       <- 0x00000020
 [eac] PORT0 OUT 0x00000000 -> 0x00000020
@@ -211,6 +222,7 @@
 [eac] UART0 W TXD        <- 0x0000000d
 [eac] UART0 R STAT       = 0x00000000
 [eac] UART0 W TXD        <- 0x0000000a
+[eac] TICK timer period elapsed
 [eac] TICK W FLAG       <- 0x00000001
 [eac] PORT0 W DCLR       <- 0x00000020
 [eac] PORT0 OUT 0x00000020 -> 0x00000000
@@ -244,6 +256,7 @@
 [eac] UART0 W TXD        <- 0x0000000d
 [eac] UART0 R STAT       = 0x00000000
 [eac] UART0 W TXD        <- 0x0000000a
+[eac] TICK timer period elapsed
 [eac] TICK W FLAG       <- 0x00000001
 [eac] PORT0 W DSET       <- 0x00000020
 [eac] PORT0 OUT 0x00000000 -> 0x00000020
@@ -277,4 +290,5 @@
 [eac] UART0 W TXD        <- 0x0000000d
 [eac] UART0 R STAT       = 0x00000000
 [eac] UART0 W TXD        <- 0x0000000a
-qemu-system-aarch64: terminating on signal 15 from pid 10423 (/usr/local/bin/python3.13)
+14:44:58.0287 [INFO] nx2200: Machine paused.
+14:44:58.0954 [INFO] nx2200: Disposed.

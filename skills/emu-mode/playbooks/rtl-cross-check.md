@@ -1,4 +1,4 @@
-# RTL cross-check
+### RTL cross-check
 
 Use when the chip's RTL exists (all of it or some blocks) and the firmware already passes on the emulator.
 

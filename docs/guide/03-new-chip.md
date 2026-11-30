@@ -7,7 +7,7 @@
 
 - 설계 문서, 데이터시트: `spec-from-docs` 스킬. 표에서 값을 읽고, 모든 값에 출처(문서, 절, 표)를 붙입니다.
 - IP-XACT: `eac import-ipxact comp.xml -o ip/<블록>.yaml` 후 `model-ip`로 동작 모델과 역할을 붙입니다.
-- RTL: `eac rtl-scan rtl/*.sv`로 후보를 뽑고, `spec-from-rtl`로 쓰기 디코드, 읽기 mux, W1C, 리셋값을 읽습니다.
+- RTL: `eac rtl-scan rtl/*.sv`로 후보를 뽑고, `spec-from-rtl`로 쓰기 디코드, 읽기 mux, W1C, 리셋값을 읽습니다. 펌웨어 테스트가 통과하면 `eac cosim`으로 모델을 RTL과 대조합니다([7장](./07-check-against-rtl.md)).
 
 검증 순서:
 

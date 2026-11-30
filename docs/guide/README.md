@@ -9,5 +9,6 @@ eac는 `/eac:emu-mode` 하나로 씁니다. 할 일과 "무엇이 되면 끝인�
 4. [펌웨어 빌드, 다운로드, 실행, 디버그](./04-firmware.md)
 5. [보드 장치와 회귀 테스트](./05-board-and-tests.md)
 6. [내 팀에 맞게 고치기](./06-make-it-yours.md)
+7. [에뮬레이터를 RTL과 대조하기 (`eac cosim`)](./07-check-against-rtl.md)
 
 막히면 `/eac:emu-help <질문>`. 일을 시작하지 않고, 보낼 프롬프트를 돌려줍니다.
