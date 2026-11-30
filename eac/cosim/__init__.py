@@ -117,6 +117,8 @@ def run(project, sim="icarus", only=None, budget=None, out=sys.stdout):
     if not os.path.exists(emu_json):
         raise CosimError(f"{emu_json} missing: run eac build or eac gen first")
 
+    if PKG_ROOT not in sys.path:
+        sys.path.insert(0, PKG_ROOT)      # the simulator's Python must import eac.cosim.replay
     cdir = os.path.join(project.build_dir, "cosim")
     bdir = os.path.join(cdir, f"sim_{sim}")
     os.makedirs(cdir, exist_ok=True)
@@ -165,7 +167,7 @@ def run(project, sim="icarus", only=None, budget=None, out=sys.stdout):
         tdir = os.path.join(cdir, f"run_{name}")
         os.makedirs(tdir, exist_ok=True)
         runner.test(test_module="eac.cosim.replay", hdl_toplevel=cfg["top"],
-                    build_dir=bdir, test_dir=tdir, extra_env={"EAC_COSIM": cpath},
+                    build_dir=bdir, test_dir=tdir, extra_env=sim_env(cpath),
                     results_xml=os.path.join(tdir, "results.xml"),
                     log_file=os.path.join(tdir, "sim.log"))
         if not os.path.exists(rep_json):
@@ -186,6 +188,16 @@ def run(project, sim="icarus", only=None, budget=None, out=sys.stdout):
         rows.append((name, rep))
         print(f"{'MATCH' if ok else 'DIFF '} {name}: {summary_line(rep)}  ({md})", file=out)
     return rc
+
+
+def sim_env(conf_path):
+    """Environment for the simulator's embedded Python. The cocotb runner sets
+    PYTHONPATH from sys.path, and an editable install is not on sys.path (it
+    is an import hook), so run() puts this package's root there first."""
+    return {"EAC_COSIM": conf_path, "PYGPI_PYTHON_BIN": sys.executable}
+
+
+PKG_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def summary_line(rep):
