@@ -275,7 +275,12 @@ class GPIOPort:
         self.inputs = inputs
         self.out = 0
         self.history = []          # (time, value)
+        self.reads = 0             # how often the firmware sampled the inputs
+        self._listeners = []       # f(pin, level) on input changes (EXTI etc.)
         self._cv = threading.Condition()
+
+    def listen(self, fn):
+        self._listeners.append(fn)
 
     def on_out(self, value):
         with self._cv:
@@ -284,10 +289,37 @@ class GPIOPort:
             self._cv.notify_all()
 
     def set_input(self, pin, level):
+        old = (self.inputs >> pin) & 1
         if level:
             self.inputs |= 1 << pin
         else:
             self.inputs &= ~(1 << pin)
+        if old != bool(level):
+            for fn in self._listeners:
+                fn(pin, bool(level))
+
+    def sampled(self):
+        """Called by the bridge each time the firmware reads the input register."""
+        with self._cv:
+            self.reads += 1
+            self._cv.notify_all()
+
+    def press(self, pin, hold=0.2, active_high=True, timeout=5.0):
+        """Push a button: drive the pin for at least `hold` seconds and until
+        the firmware has read the input register once (polling firmware) or
+        an edge listener (EXTI) has seen it, then release."""
+        with self._cv:
+            start = self.reads
+        self.set_input(pin, active_high)
+        t0 = time.monotonic()
+        with self._cv:
+            while True:
+                now = time.monotonic()
+                seen = self.reads > start or bool(self._listeners)
+                if (now - t0 >= hold and seen) or now - t0 >= timeout:
+                    break
+                self._cv.wait(0.01)
+        self.set_input(pin, not active_high)
 
     def wait_for(self, pred, timeout=5.0):
         end = time.monotonic() + timeout

@@ -32,8 +32,39 @@ class Bridge:
         self.sock.listen(1)
         self.port = self.sock.getsockname()[1]
         self.error = None
+        self.hosts = {}            # peripheral name -> HostPeripheral
         self._thr = threading.Thread(target=self._serve, daemon=True)
         self._thr.start()
+        # host -> emulator events (a host model changed its interrupt lines)
+        self._async_conn = None
+        self._async_cv = threading.Condition()
+        self.asock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.asock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.asock.bind(("127.0.0.1", 0))
+        self.asock.listen(1)
+        self.async_port = self.asock.getsockname()[1]
+        threading.Thread(target=self._accept_async, daemon=True).start()
+
+    def _accept_async(self):
+        try:
+            conn, _ = self.asock.accept()
+        except OSError:
+            return
+        with self._async_cv:
+            self._async_conn = conn
+            self._async_cv.notify_all()
+
+    def notify(self, bus):
+        """Ask the emulator to re-read host model `bus`'s interrupt lines."""
+        with self._async_cv:
+            if self._async_conn is None:
+                self._async_cv.wait(5)
+            if self._async_conn is None:
+                return
+            try:
+                self._async_conn.sendall(json.dumps({"bus": bus, "op": "poll"}).encode() + b"\n")
+            except OSError:
+                pass
 
     def add(self, bus, d):
         if isinstance(d, I2CDevice):
@@ -72,14 +103,25 @@ class Bridge:
         conn.close()
 
     def close(self):
-        try:
-            self.sock.close()
-        except OSError:
-            pass
+        for s in (self.sock, self.asock, self._async_conn):
+            try:
+                s and s.close()
+            except OSError:
+                pass
 
     # ------------------------------------------------------------ dispatch
     def handle(self, req):
         bus, op = req.get("bus"), req.get("op")
+        host = self.hosts.get(bus)
+        if host is not None:
+            if op == "rd":
+                v = host.bridge_read(req["off"], req.get("size", 4))
+                return {"value": v, "irq": host.bridge_irq()}
+            if op == "wr":
+                host.bridge_write(req["off"], req["value"], req.get("size", 4))
+                return {"irq": host.bridge_irq()}
+            if op == "irq":
+                return {"irq": host.bridge_irq()}
         dev = self.devices.get(bus)
         if op in ("start", "write", "read", "stop"):
             return self._i2c(bus, dev or {}, op, req)
@@ -103,6 +145,7 @@ class Bridge:
             if op == "out":
                 dev.on_out(req["value"])
                 return {}
+            dev.sampled()
             return {"value": dev.inputs}
         return {"error": True}
 

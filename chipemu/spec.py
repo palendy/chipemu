@@ -18,7 +18,7 @@ from .roles import (CORES_A, CORES_M, KNOWN_IP_MODELS, MODELS, ROLES,
 
 ACC_RO = 1
 ACC_WO = 2
-FIELD_ACCESS = {"rw", "ro", "wo", "w1c", "trigger"}
+FIELD_ACCESS = {"rw", "ro", "wo", "w1c", "w0c", "trigger"}
 
 
 class SpecError(Exception):
@@ -76,13 +76,64 @@ def _load_yaml(path):
         return yaml.safe_load(f) or {}
 
 
+def _svd_peripherals(chip, base_dir):
+    """`svd: file.svd` in chip.yaml: every SVD peripheral becomes a generic
+    register file; entries under `peripherals:` with the same name are
+    layered on top (model, roles, irq, overrides)."""
+    from . import importers
+    svd_path = os.path.join(base_dir, chip["svd"])
+    if not os.path.exists(svd_path):
+        raise SpecError(f"svd: {svd_path} not found")
+    dev = importers.parse_svd(svd_path)
+    overlay = {p.get("name"): p for p in chip.get("peripherals") or []}
+    unknown = [n for n in overlay if n not in {d["name"] for d in dev["peripherals"]}]
+    out = []
+    for d in dev["peripherals"]:
+        p = {"name": d["name"], "ip_name": d["ip_name"], "base": d["base"],
+             "size": d["size"], "registers": d["registers"], "source": d["source"]}
+        if d["name"] in overlay:
+            p.update({k: v for k, v in overlay[d["name"]].items() if k != "name"})
+        out.append(p)
+    # peripherals the SVD does not have are added as written
+    out += [overlay[n] for n in unknown]
+    chip.setdefault("_svd", {"device": dev["device"], "cpu": dev["cpu"],
+                             "skipped": dev["skipped"], "path": chip["svd"]})
+    return out
+
+
+def _apply_override(regs, rname, ov, where):
+    hit = [r for r in regs if r.get("name") == rname]
+    if not hit:
+        raise SpecError(f"{where}: override for unknown register {rname}")
+    idx = regs.index(hit[0])
+    new = {**hit[0], **{k: v for k, v in ov.items() if k != "fields"}}
+    fov = ov.get("fields")
+    if isinstance(fov, dict):                     # merge fields by name
+        fields = [dict(f) for f in hit[0].get("fields") or []]
+        names = [f["name"] for f in fields]
+        for fname, fo in fov.items():
+            if fname in names:
+                fields[names.index(fname)].update(fo)
+            else:
+                fields.append({"name": fname, **fo})
+        new["fields"] = fields
+    elif fov is not None:
+        new["fields"] = fov
+    regs = list(regs)
+    regs[idx] = new
+    return regs
+
+
 def load(path) -> dict:
-    """Load chip.yaml and merge `ip:` references (reusable IP block files)."""
+    """Load chip.yaml and merge `ip:` references (reusable IP block files)
+    and, if given, the peripherals of a CMSIS-SVD file (`svd:`)."""
     path = os.path.abspath(path)
     chip = _load_yaml(path)
     base_dir = os.path.dirname(path)
     periphs = []
-    for p in chip.get("peripherals") or []:
+    src_list = (_svd_peripherals(chip, base_dir) if chip.get("svd")
+                else chip.get("peripherals") or [])
+    for p in src_list:
         if "ip" in p:
             ip_path = os.path.join(base_dir, p["ip"])
             ip = _load_yaml(ip_path)
@@ -99,15 +150,10 @@ def load(path) -> dict:
                 else:
                     merged[k] = v
             p = merged
+        p = dict(p)
         for rname, ov in (p.pop("overrides", None) or {}).items():
-            regs = p.get("registers") or []
-            hit = [r for r in regs if r.get("name") == rname]
-            if not hit:
-                raise SpecError(f"peripheral {p.get('name')}: override for unknown register {rname}")
-            idx = regs.index(hit[0])
-            regs = list(regs)
-            regs[idx] = {**hit[0], **ov}
-            p["registers"] = regs
+            p["registers"] = _apply_override(p.get("registers") or [], rname, ov,
+                                             f"peripheral {p.get('name')}")
         periphs.append(p)
     chip["peripherals"] = periphs
     chip["_path"] = path
@@ -171,6 +217,9 @@ def normalise(chip: dict) -> tuple[dict, Report]:
         _collect_assumed(cpu, "cpu", rep.assumptions)
         if family == "m":
             ocpu["nvic_irqs"] = int(cpu.get("nvic_irqs", 64))
+            ocpu["bitband"] = bool(cpu.get("bitband", False))
+            if ocpu["bitband"] and core not in ("cortex-m3", "cortex-m4"):
+                rep.errors.append("cpu.bitband: only Cortex-M3/M4 have the bit-band regions")
             if ocpu["count"] != 1:
                 rep.errors.append("Cortex-M: only one core per chip is supported")
         else:
@@ -194,16 +243,25 @@ def normalise(chip: dict) -> tuple[dict, Report]:
         mems = []
         for i, m in enumerate(chip.get("memory") or []):
             kind = m.get("kind", "ram")
-            if kind not in ("ram", "rom", "flash"):
-                rep.errors.append(f"memory[{i}] {m.get('name')}: kind must be ram/rom/flash")
-            mems.append({"name": m.get("name", f"MEM{i}"), "kind": kind,
-                         "base": parse_int(m["base"], f"memory {m.get('name')}.base"),
-                         "size": parse_int(m["size"], f"memory {m.get('name')}.size")})
+            if kind not in ("ram", "rom", "flash", "alias"):
+                rep.errors.append(f"memory[{i}] {m.get('name')}: kind must be ram/rom/flash/alias")
+            om = {"name": m.get("name", f"MEM{i}"), "kind": kind,
+                  "base": parse_int(m["base"], f"memory {m.get('name')}.base")}
+            if kind == "alias":
+                tgt = [x for x in mems if x["name"] == m.get("of") and x["kind"] != "alias"]
+                if not tgt:
+                    rep.errors.append(f"memory {om['name']}: alias needs `of:` naming a region listed above it")
+                    continue
+                om["of"] = m["of"]
+                om["size"] = parse_int(m.get("size", tgt[0]["size"]), f"memory {om['name']}.size")
+            else:
+                om["size"] = parse_int(m["size"], f"memory {m.get('name')}.size")
+            mems.append(om)
             _collect_assumed(m, f"memory {m.get('name')}", rep.assumptions)
         if not mems:
             rep.errors.append("memory: at least one region is required")
-        if not any(m["base"] <= ocpu["reset_vector"] < m["base"] + m["size"] and m["kind"] != "ram"
-                   for m in mems):
+        if not any(m["base"] <= ocpu["reset_vector"] < m["base"] + m["size"]
+                   and m["kind"] in ("rom", "flash") for m in mems):
             rep.warnings.append(f"reset_vector 0x{ocpu['reset_vector']:x} is not inside a flash/rom region")
         out["memory"] = mems
 
@@ -243,14 +301,34 @@ def _normalise_periph(p, family, cpu, rep):
           "size": parse_int(p.get("size", 0x1000), f"{where}.size")}
     if p.get("ip_name"):
         op["ip"] = p["ip_name"]
+    if p.get("source"):
+        op["source"] = p["source"]
     if "irq" in p and p["irq"] is not None:
-        op["irq"] = int(p["irq"])
-        if family == "m" and not (0 <= op["irq"] < cpu["nvic_irqs"]):
-            rep.errors.append(f"{where}: irq {op['irq']} outside NVIC range 0..{cpu['nvic_irqs']-1}")
-        if family == "a":
-            n = cpu["gic"]["num_spi"]
-            if not (32 <= op["irq"] < 32 + n):
-                rep.errors.append(f"{where}: irq must be a GIC INTID in 32..{31+n} (SPI), got {op['irq']}")
+        irqs = p["irq"] if isinstance(p["irq"], list) else [p["irq"]]
+        irqs = [int(i) for i in irqs]
+        if len(irqs) > 1 and model != "host":
+            rep.errors.append(f"{where}: only model: host can drive several interrupt lines")
+        if len(irqs) > 16:
+            rep.errors.append(f"{where}: at most 16 interrupt lines")
+        for irq in irqs:
+            if family == "m" and not (0 <= irq < cpu["nvic_irqs"]):
+                rep.errors.append(f"{where}: irq {irq} outside NVIC range 0..{cpu['nvic_irqs']-1}")
+            if family == "a":
+                n = cpu["gic"]["num_spi"]
+                if not (32 <= irq < 32 + n):
+                    rep.errors.append(f"{where}: irq must be a GIC INTID in 32..{31+n} (SPI), got {irq}")
+        if isinstance(p["irq"], list):
+            op["irqs"] = irqs
+        else:
+            op["irq"] = irqs[0]
+    if model == "host":
+        hm = p.get("host_model")
+        if not hm:
+            rep.errors.append(f"{where}: model host needs host_model: <name> "
+                              "(a class in chipemu.host.models or module:Class)")
+        op["host_model"] = hm
+        if p.get("host_params"):
+            op["host_params"] = p["host_params"]
     if model == "timer":
         op["clock_hz"] = parse_int(p.get("clock_hz", cpu["clock_hz"]), f"{where}.clock_hz")
         op["count_up"] = bool(p.get("count_up", False))
@@ -274,7 +352,7 @@ def _normalise_periph(p, family, cpu, rep):
             rep.errors.append(f"{rw}: offset 0x{off:x} beyond block size 0x{op['size']:x}")
         acc = r.get("access", "rw")
         reset = parse_int(r.get("reset", 0), f"{rw}.reset")
-        wmask = w1c = trig = 0
+        wmask = w1c = w0c = trig = 0
         flags = 0
         fields = r.get("fields") or []
         _collect_assumed(r, rw, rep.assumptions)
@@ -293,13 +371,15 @@ def _normalise_periph(p, family, cpu, rep):
                     wmask |= m
                 elif fa == "w1c":
                     w1c |= m
+                elif fa == "w0c":
+                    w0c |= m
                 elif fa == "trigger":
                     trig |= m
                 if "reset" in f:
                     fr = parse_int(f["reset"], f"{fw}.reset")
                     reset = (reset & ~m) | ((fr << ((m & -m).bit_length() - 1)) & m)
                 _collect_assumed(f, fw, rep.assumptions)
-            if acc == "ro" and not (wmask | w1c | trig):
+            if acc == "ro" and not (wmask | w1c | w0c | trig):
                 flags |= ACC_RO
             if acc == "wo":
                 flags |= ACC_WO
@@ -312,15 +392,17 @@ def _normalise_periph(p, family, cpu, rep):
                 wmask = full
             elif acc == "w1c":
                 w1c = full
+            elif acc == "w0c":
+                w0c = full
             elif acc == "trigger":
                 trig = full
             elif acc == "rw":
                 wmask = full
             else:
-                rep.errors.append(f"{rw}: access must be rw/ro/wo/w1c/trigger")
+                rep.errors.append(f"{rw}: access must be rw/ro/wo/w1c/w0c/trigger")
         regs_by_name[r["name"]] = (len(regs_out), r)
         regs_out.append({"name": r["name"], "offset": off, "reset": reset,
-                         "wmask": wmask, "w1c": w1c, "trigger": trig,
+                         "wmask": wmask, "w1c": w1c, "w0c": w0c, "trigger": trig,
                          "flags": flags})
     seen = {}
     for r in regs_out:
@@ -348,6 +430,30 @@ def _normalise_periph(p, family, cpu, rep):
                                     "(write-1 action bit); treating it as one")
                 r["trigger"] |= mask
                 r["wmask"] &= ~mask
+    mirrors = []
+    for dst, src in (p.get("mirrors") or {}).items():
+        try:
+            di, dm = _resolve_ref(dst, regs_by_name, f"{where} mirror {dst}")
+            si, sm = _resolve_ref(src, regs_by_name, f"{where} mirror {src}")
+        except SpecError as e:
+            rep.errors.append(str(e))
+            continue
+        if bin(dm).count("1") != bin(sm).count("1"):
+            rep.errors.append(f"{where}: mirror {dst} <- {src}: fields differ in width")
+        mirrors.append([di + 1, dm, si + 1, sm])
+    if mirrors:
+        op["mirrors"] = mirrors
+    srcs = []
+    for pair in p.get("irq_sources") or []:
+        try:
+            fi, fm = _resolve_ref(pair[0], regs_by_name, f"{where} irq_sources")
+            ei, em = _resolve_ref(pair[1], regs_by_name, f"{where} irq_sources")
+        except (SpecError, IndexError, TypeError) as e:
+            rep.errors.append(f"{where}: irq_sources entries are [flag, enable]: {e}")
+            continue
+        srcs.append([fi + 1, fm, ei + 1, em])
+    if srcs:
+        op["irq_sources"] = srcs
     req, rec, _ = MODELS[model]
     for role in req:
         if role not in bind:

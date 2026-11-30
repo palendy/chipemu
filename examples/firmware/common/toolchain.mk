@@ -8,7 +8,9 @@ COMMON_CFLAGS = -I. -I../common -I$(CHIP_INC)
 ifeq ($(TOOLCHAIN),gcc)
   ifeq ($(ARCH),a64)
     CROSS ?= $(shell command -v aarch64-none-elf-gcc >/dev/null 2>&1 && echo aarch64-none-elf- || echo aarch64-linux-gnu-)
-    ARCHFLAGS = -mcpu=$(CPU) -mstrict-align -mgeneral-regs-only -fno-pie -no-pie -static
+    # .eh_frame is discarded by the linker script; keep unwind info in .debug_frame for GDB
+    ARCHFLAGS = -mcpu=$(CPU) -mstrict-align -mgeneral-regs-only -fno-pie -no-pie -static \
+                -fno-asynchronous-unwind-tables -fno-unwind-tables
   else
     CROSS ?= arm-none-eabi-
     ARCHFLAGS = -mcpu=$(CPU) -mthumb -mfloat-abi=soft

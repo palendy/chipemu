@@ -19,6 +19,8 @@ ROLES = [
     "arg", "cmd_index", "cmd_trigger", "resp0", "resp1",
     "resp2", "resp3", "data", "error", "data_ready",
     "xfer_done", "cmd_done",
+    # timer (v0.3): counter clock = clock_hz / (prescale + 1)
+    "prescale",
 ]
 
 # model -> (required roles, recommended roles, short description)
@@ -26,7 +28,7 @@ MODELS = {
     "generic": ((), (), "plain registers: reset values, RO/RW/W1C, no side effects"),
     "uart": (("tx_data",), ("rx_data", "tx_ready", "rx_valid", "rx_irq_en"),
              "byte UART; TX goes to the PC console, PC keystrokes arrive on RX"),
-    "timer": (("load", "irq_flag"), ("enable", "count", "irq_en", "periodic"),
+    "timer": (("load", "irq_flag"), ("enable", "count", "irq_en", "periodic", "prescale"),
               "down-counter from LOAD at clock_hz, sets irq_flag at zero"),
     "gpio": (("out",), ("in", "set", "clr", "dir"),
              "output changes are shown and sent to the host; inputs read from the host"),
@@ -39,6 +41,8 @@ MODELS = {
             ("cmd_trigger", "cmd_done", "xfer_done", "data_ready", "error",
              "resp1", "resp2", "resp3", "irq_en"),
             "PIO eMMC/SD host; the card is a Python object backed by an image file"),
+    "host": ((), (), "every register access is answered by a Python model on the PC "
+             "(vendor IP whose behaviour roles cannot express)"),
     # Standard IP with an existing emulator model: no register map needed.
     "pl011": ((), (), "Arm PrimeCell PL011 UART (existing QEMU/Renode model)"),
 }

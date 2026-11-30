@@ -1,6 +1,7 @@
 /*
  * chipemu runtime for QEMU: one table-driven device that implements the
- * behaviour templates (generic / uart / timer / gpio / i2c / spi / mmc).
+ * behaviour templates (generic / uart / timer / gpio / i2c / spi / mmc),
+ * plus the "host" model whose registers are answered by a Python object.
  *
  * Each peripheral is described by a CEPeriphDesc: a register table plus
  * "role bindings" that say which register field plays which part
@@ -13,6 +14,7 @@
  */
 #include "qemu/osdep.h"
 #include "qemu/log.h"
+#include "qemu/error-report.h"
 #include "qemu/module.h"
 #include "qemu/host-utils.h"
 #include "qapi/error.h"
@@ -33,7 +35,8 @@ struct CEPeriphState {
     SysBusDevice parent_obj;
 
     MemoryRegion iomem;
-    qemu_irq irq;
+    qemu_irq lines[CE_MAX_IRQS]; /* output lines; built-in models use 0 */
+    uint32_t host_irq;          /* host model: current line levels  */
     CharBackend chr;
 
     const CEPeriphDesc *d;
@@ -47,6 +50,7 @@ struct CEPeriphState {
     /* timer */
     ptimer_state *timer;
     bool running;
+    uint32_t tfreq;
 
     /* gpio */
     uint32_t gpio_out;
@@ -108,6 +112,41 @@ static void fset(CEPeriphState *s, CERole r, uint32_t v)
     s->regs[i] = (s->regs[i] & ~m) | ((v << ctz32(m)) & m);
 }
 
+static uint32_t bget(CEPeriphState *s, const CEBind *b)
+{
+    if (b->reg1 <= 0 || !b->mask) {
+        return 0;
+    }
+    return (s->regs[b->reg1 - 1] & b->mask) >> ctz32(b->mask);
+}
+
+static void bset(CEPeriphState *s, const CEBind *b, uint32_t v)
+{
+    if (b->reg1 <= 0 || !b->mask) {
+        return;
+    }
+    s->regs[b->reg1 - 1] = (s->regs[b->reg1 - 1] & ~b->mask) |
+                           ((v << ctz32(b->mask)) & b->mask);
+}
+
+/* live status that does not depend on which register is read:
+ * always-ready flags, never-busy flags, mirrors, UART RX level */
+static void ce_refresh(CEPeriphState *s)
+{
+    if (bound(s, CE_R_TX_READY)) {
+        fset(s, CE_R_TX_READY, ~0u);
+    }
+    if (bound(s, CE_R_BUSY)) {
+        fset(s, CE_R_BUSY, 0);
+    }
+    if (s->d->model == CE_UART && bound(s, CE_R_RX_VALID)) {
+        fset(s, CE_R_RX_VALID, s->rx_count > 0);
+    }
+    for (int i = 0; i < s->d->nmirrors; i++) {
+        bset(s, &s->d->mirrors[i].dst, bget(s, &s->d->mirrors[i].src));
+    }
+}
+
 /* value of a role's field taken from a just-written value if it lives in
  * the written register, else from storage */
 static uint32_t wval(CEPeriphState *s, CERole r, int idx, uint32_t val)
@@ -164,7 +203,13 @@ static void hex_decode_into(GByteArray *ba, const char *hex)
 static void ce_update_irq(CEPeriphState *s)
 {
     bool lvl = false;
-    bool en = bound(s, CE_R_IRQ_EN) ? fget(s, CE_R_IRQ_EN) != 0 : false;
+    bool en;
+
+    if (s->d->model == CE_HOST) {
+        return;     /* the Python model drives its own lines */
+    }
+    ce_refresh(s);
+    en = bound(s, CE_R_IRQ_EN) ? fget(s, CE_R_IRQ_EN) != 0 : false;
 
     switch (s->d->model) {
     case CE_UART:
@@ -187,7 +232,88 @@ static void ce_update_irq(CEPeriphState *s)
     default:
         break;
     }
-    qemu_set_irq(s->irq, lvl);
+    for (int i = 0; i < s->d->nirqsrc && !lvl; i++) {
+        lvl = bget(s, &s->d->irqsrc[i].flag) && bget(s, &s->d->irqsrc[i].en);
+    }
+    qemu_set_irq(s->lines[0], lvl);
+}
+
+/* ---- host model -------------------------------------------------------- */
+
+static GHashTable *ce_hosts;    /* name -> CEPeriphState (host models) */
+
+static void ce_host_apply(CEPeriphState *s, QDict *r)
+{
+    uint32_t lv;
+
+    if (!r || !qdict_haskey(r, "irq")) {
+        return;
+    }
+    lv = qdict_get_try_int(r, "irq", 0);
+    for (int i = 0; i < MAX(s->d->nirqs, 1); i++) {
+        if (((lv ^ s->host_irq) >> i) & 1) {
+            qemu_set_irq(s->lines[i], (lv >> i) & 1);
+        }
+    }
+    s->host_irq = lv;
+}
+
+void chipemu_host_poll(const char *name)
+{
+    CEPeriphState *s = ce_hosts ? g_hash_table_lookup(ce_hosts, name) : NULL;
+    QDict *r;
+
+    if (!s) {
+        warn_report("chipemu: host event for unknown host model '%s'", name);
+        return;
+    }
+    r = chipemu_bridge_call(s->d->name, "\"op\":\"irq\"");
+    ce_host_apply(s, r);
+    qobject_unref(r);
+}
+
+static uint64_t ce_host_read(CEPeriphState *s, hwaddr off, unsigned size)
+{
+    QDict *r = chipemu_bridge_call(s->d->name, "\"op\":\"rd\",\"off\":%u,"
+                                   "\"size\":%u", (unsigned)off, size);
+    uint64_t v = 0;
+
+    if (!r) {
+        qemu_log_mask(LOG_UNIMP, "chipemu %s: host model has no bridge; read "
+                      "0x%" HWADDR_PRIx " returns 0\n", s->d->name, off);
+        if (tracing()) {
+            fprintf(stderr, "[chipemu] %s R +0x%03" HWADDR_PRIx " ?? (no host "
+                    "model)\n", s->d->name, off);
+        }
+        return 0;
+    }
+    v = (uint32_t)qdict_get_try_int(r, "value", 0);
+    ce_host_apply(s, r);
+    qobject_unref(r);
+    if (tracing()) {
+        fprintf(stderr, "[chipemu] %s R +0x%03" HWADDR_PRIx " = 0x%08x (host)\n",
+                s->d->name, off, (uint32_t)v);
+    }
+    return v;
+}
+
+static void ce_host_write(CEPeriphState *s, hwaddr off, uint64_t val,
+                          unsigned size)
+{
+    QDict *r = chipemu_bridge_call(s->d->name, "\"op\":\"wr\",\"off\":%u,"
+                                   "\"size\":%u,\"value\":%u", (unsigned)off,
+                                   size, (uint32_t)val);
+    if (tracing()) {
+        fprintf(stderr, "[chipemu] %s W +0x%03" HWADDR_PRIx " <- 0x%08x (host)\n",
+                s->d->name, off, (uint32_t)val);
+    }
+    if (!r) {
+        qemu_log_mask(LOG_UNIMP, "chipemu %s: host model has no bridge; write "
+                      "0x%" HWADDR_PRIx " dropped\n", s->d->name, off);
+        return;
+    }
+    ce_host_apply(s, r);
+    qobject_unref(r);
 }
 
 /* ---- uart ------------------------------------------------------------ */
@@ -232,8 +358,16 @@ static void ce_timer_sync(CEPeriphState *s, bool load_written)
 {
     bool en = bound(s, CE_R_ENABLE) ? fget(s, CE_R_ENABLE) != 0 : true;
     uint32_t load = fget(s, CE_R_LOAD);
+    uint32_t hz = s->d->clock_hz ? s->d->clock_hz : 1000000;
 
+    if (bound(s, CE_R_PRESCALE)) {
+        hz = hz / ((uint64_t)fget(s, CE_R_PRESCALE) + 1);
+    }
     ptimer_transaction_begin(s->timer);
+    if (hz && hz != s->tfreq) {
+        ptimer_set_freq(s->timer, hz);
+        s->tfreq = hz;
+    }
     if (load_written) {
         ptimer_set_limit(s->timer, load, 1);
     }
@@ -427,9 +561,13 @@ static uint64_t ce_read(void *opaque, hwaddr off, unsigned size)
 {
     CEPeriphState *s = opaque;
     hwaddr aligned = off & ~3ULL;
-    int idx = find_reg(s, aligned);
+    int idx;
     uint32_t v;
 
+    if (s->d->model == CE_HOST) {
+        return ce_host_read(s, off, size);
+    }
+    idx = find_reg(s, aligned);
     if (idx < 0) {
         qemu_log_mask(LOG_UNIMP, "chipemu %s: read of unmodelled offset "
                       "0x%" HWADDR_PRIx "\n", s->d->name, off);
@@ -441,18 +579,8 @@ static uint64_t ce_read(void *opaque, hwaddr off, unsigned size)
     }
 
     /* live status overlays */
-    if (role_in(s, CE_R_TX_READY, idx)) {
-        fset(s, CE_R_TX_READY, ~0u);
-    }
-    if (role_in(s, CE_R_BUSY, idx)) {
-        fset(s, CE_R_BUSY, 0);
-    }
+    ce_refresh(s);
     switch (s->d->model) {
-    case CE_UART:
-        if (role_in(s, CE_R_RX_VALID, idx)) {
-            fset(s, CE_R_RX_VALID, s->rx_count > 0);
-        }
-        break;
     case CE_TIMER:
         if (role_in(s, CE_R_COUNT, idx)) {
             fset(s, CE_R_COUNT, ce_timer_count(s));
@@ -538,6 +666,10 @@ static void ce_write(void *opaque, hwaddr off, uint64_t val64, unsigned size)
     const CEReg *r;
     uint32_t old, wm;
 
+    if (s->d->model == CE_HOST) {
+        ce_host_write(s, off, val64, size);
+        return;
+    }
     if (idx < 0) {
         qemu_log_mask(LOG_UNIMP, "chipemu %s: write of unmodelled offset "
                       "0x%" HWADDR_PRIx "\n", s->d->name, off);
@@ -560,6 +692,7 @@ static void ce_write(void *opaque, hwaddr off, uint64_t val64, unsigned size)
     wm = r->wmask & bm;
     s->regs[idx] = (old & ~wm) | (val & wm);
     s->regs[idx] &= ~(val & r->w1c & bm);
+    s->regs[idx] &= ~(~val & r->w0c & bm);
 
     switch (s->d->model) {
     case CE_UART:
@@ -570,15 +703,18 @@ static void ce_write(void *opaque, hwaddr off, uint64_t val64, unsigned size)
         }
         break;
     case CE_TIMER:
-        ce_timer_sync(s, role_in(s, CE_R_LOAD, idx));
+        ce_timer_sync(s, role_in(s, CE_R_LOAD, idx) ||
+                         role_in(s, CE_R_PRESCALE, idx));
         break;
     case CE_GPIO: {
         uint32_t nv = fget(s, CE_R_OUT);
-        if (role_in(s, CE_R_SET, idx)) {
-            nv |= wval(s, CE_R_SET, idx, val);
-        }
+        /* clear first: when one write both sets and clears a pin, set wins
+         * (STM32 BSRR and most set/reset register pairs behave this way) */
         if (role_in(s, CE_R_CLR, idx)) {
             nv &= ~wval(s, CE_R_CLR, idx, val);
+        }
+        if (role_in(s, CE_R_SET, idx)) {
+            nv |= wval(s, CE_R_SET, idx, val);
         }
         fset(s, CE_R_OUT, nv);
         ce_gpio_publish(s, fget(s, CE_R_OUT));
@@ -627,6 +763,7 @@ static void ce_reset(DeviceState *dev)
         ptimer_transaction_commit(s->timer);
     }
     s->running = false;
+    s->tfreq = 0;
     s->gpio_out = fget(s, CE_R_OUT);
     if (s->mmc_rx) {
         g_byte_array_set_size(s->mmc_rx, 0);
@@ -634,7 +771,10 @@ static void ce_reset(DeviceState *dev)
     }
     s->mmc_rx_pos = 0;
     s->mmc_tx_expect = 0;
-    qemu_set_irq(s->irq, 0);
+    for (int i = 0; i < MAX(s->d->nirqs, 1); i++) {
+        qemu_set_irq(s->lines[i], 0);
+    }
+    s->host_irq = 0;
 }
 
 static void ce_realize(DeviceState *dev, Error **errp)
@@ -649,7 +789,9 @@ static void ce_realize(DeviceState *dev, Error **errp)
     memory_region_init_io(&s->iomem, OBJECT(s), &ce_ops, s, s->d->name,
                           s->d->size);
     sysbus_init_mmio(SYS_BUS_DEVICE(s), &s->iomem);
-    sysbus_init_irq(SYS_BUS_DEVICE(s), &s->irq);
+    for (int i = 0; i < MIN(MAX(s->d->nirqs, 1), CE_MAX_IRQS); i++) {
+        sysbus_init_irq(SYS_BUS_DEVICE(s), &s->lines[i]);
+    }
 
     switch (s->d->model) {
     case CE_UART:
@@ -670,6 +812,12 @@ static void ce_realize(DeviceState *dev, Error **errp)
     case CE_MMC:
         s->mmc_rx = g_byte_array_new();
         s->mmc_tx = g_byte_array_new();
+        break;
+    case CE_HOST:
+        if (!ce_hosts) {
+            ce_hosts = g_hash_table_new(g_str_hash, g_str_equal);
+        }
+        g_hash_table_insert(ce_hosts, (gpointer)s->d->name, s);
         break;
     default:
         break;
@@ -705,7 +853,7 @@ static void ce_register_types(void)
 type_init(ce_register_types)
 
 DeviceState *chipemu_periph_create(const CEPeriphDesc *desc, hwaddr base,
-                                   qemu_irq irq)
+                                   qemu_irq *irqs, int nirqs)
 {
     DeviceState *dev = qdev_new(TYPE_CHIPEMU_PERIPH);
     CEPeriphState *s = CHIPEMU_PERIPH(dev);
@@ -716,8 +864,10 @@ DeviceState *chipemu_periph_create(const CEPeriphDesc *desc, hwaddr base,
     }
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, base);
-    if (irq) {
-        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, irq);
+    for (int i = 0; i < nirqs && i < MAX(desc->nirqs, 1); i++) {
+        if (irqs[i]) {
+            sysbus_connect_irq(SYS_BUS_DEVICE(dev), i, irqs[i]);
+        }
     }
     return dev;
 }

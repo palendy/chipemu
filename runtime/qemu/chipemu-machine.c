@@ -29,6 +29,8 @@
 #include "exec/address-spaces.h"
 #include "sysemu/sysemu.h"
 #include "target/arm/cpu.h"
+#include "chardev/char.h"
+#include "chardev/char-fe.h"
 #include "chipemu.h"
 
 const char *const chipemu_role_names[CE_R__COUNT] = {
@@ -40,6 +42,7 @@ const char *const chipemu_role_names[CE_R__COUNT] = {
     "arg", "cmd_index", "cmd_trigger", "resp0", "resp1",
     "resp2", "resp3", "data", "error", "data_ready",
     "xfer_done", "cmd_done",
+    "prescale",
 };
 
 #define TYPE_CHIPEMU_MACHINE MACHINE_TYPE_NAME("chipemu")
@@ -87,7 +90,7 @@ static CEModel model_from_str(const char *m)
     static const struct { const char *n; CEModel m; } t[] = {
         { "generic", CE_GENERIC }, { "uart", CE_UART }, { "timer", CE_TIMER },
         { "gpio", CE_GPIO }, { "i2c", CE_I2C }, { "spi", CE_SPI },
-        { "mmc", CE_MMC },
+        { "mmc", CE_MMC }, { "host", CE_HOST },
     };
     for (size_t i = 0; i < ARRAY_SIZE(t); i++) {
         if (!strcmp(t[i].n, m)) {
@@ -96,6 +99,28 @@ static CEModel model_from_str(const char *m)
     }
     error_report("chipemu: unknown peripheral model '%s'", m);
     exit(1);
+}
+
+/* [reg1, mask, reg1, mask] -> two bindings */
+static void bind_pair(QList *q, CEBind *a, CEBind *b)
+{
+    uint64_t v[4] = { 0 };
+    int i = 0;
+    QListEntry *e;
+
+    QLIST_FOREACH_ENTRY(q, e) {
+        QNum *n = qobject_to(QNum, qlist_entry_obj(e));
+        int64_t sv;
+        if (i < 4 && n && !qnum_get_try_uint(n, &v[i]) &&
+            qnum_get_try_int(n, &sv)) {
+            v[i] = sv;
+        }
+        i++;
+    }
+    a->reg1 = v[0];
+    a->mask = v[1];
+    b->reg1 = v[2];
+    b->mask = v[3];
 }
 
 static CEPeriphDesc *desc_from_json(QDict *p)
@@ -114,6 +139,33 @@ static CEPeriphDesc *desc_from_json(QDict *p)
     d->count_up = jb(p, "count_up", false);
     d->periodic_default = jb(p, "periodic_default", true);
     d->uart_index = ju(p, "uart_index", 0);
+    d->nirqs = qdict_haskey(p, "irqs") ? qlist_size(qdict_get_qlist(p, "irqs"))
+                                       : 1;
+    if (d->nirqs > CE_MAX_IRQS) {
+        error_report("chipemu: %s has %d interrupt lines (max %d)", d->name,
+                     d->nirqs, CE_MAX_IRQS);
+        exit(1);
+    }
+    if (qdict_haskey(p, "mirrors")) {
+        QList *l = qdict_get_qlist(p, "mirrors");
+        CEMirror *m = g_new0(CEMirror, MAX(qlist_size(l), 1));
+        QLIST_FOREACH_ENTRY(l, e) {
+            bind_pair(qobject_to(QList, qlist_entry_obj(e)), &m[d->nmirrors].dst,
+                      &m[d->nmirrors].src);
+            d->nmirrors++;
+        }
+        d->mirrors = m;
+    }
+    if (qdict_haskey(p, "irq_sources")) {
+        QList *l = qdict_get_qlist(p, "irq_sources");
+        CEIrqSrc *m = g_new0(CEIrqSrc, MAX(qlist_size(l), 1));
+        QLIST_FOREACH_ENTRY(l, e) {
+            bind_pair(qobject_to(QList, qlist_entry_obj(e)), &m[d->nirqsrc].flag,
+                      &m[d->nirqsrc].en);
+            d->nirqsrc++;
+        }
+        d->irqsrc = m;
+    }
 
     d->nregs = regs ? qlist_size(regs) : 0;
     rt = g_new0(CEReg, MAX(d->nregs, 1));
@@ -125,6 +177,7 @@ static CEPeriphDesc *desc_from_json(QDict *p)
             rt[i].reset = ju(r, "reset", 0);
             rt[i].wmask = ju(r, "wmask", 0xffffffff);
             rt[i].w1c = ju(r, "w1c", 0);
+            rt[i].w0c = ju(r, "w0c", 0);
             rt[i].trigger = ju(r, "trigger", 0);
             rt[i].flags = ju(r, "flags", 0);
             i++;
@@ -163,6 +216,8 @@ static void add_memory(MemoryRegion *sysmem, QDict *chip, const char *chip_name,
     QListEntry *e;
     uint64_t best_ram = 0;
 
+    GHashTable *byname = g_hash_table_new(g_str_hash, g_str_equal);
+
     QLIST_FOREACH_ENTRY(mem, e) {
         QDict *m = qobject_to(QDict, qlist_entry_obj(e));
         MemoryRegion *mr = g_new(MemoryRegion, 1);
@@ -171,6 +226,20 @@ static void add_memory(MemoryRegion *sysmem, QDict *chip, const char *chip_name,
         const char *kind = js(m, "kind", "ram");
         uint64_t base = ju(m, "base", 0), size = ju(m, "size", 0);
 
+        if (!strcmp(kind, "alias")) {
+            /* a second address for an earlier region (e.g. flash at 0x0) */
+            MemoryRegion *target = g_hash_table_lookup(byname,
+                                                       js(m, "of", ""));
+            if (!target) {
+                error_report("chipemu: alias %s: region '%s' must be listed "
+                             "before it", nm, js(m, "of", ""));
+                exit(1);
+            }
+            memory_region_init_alias(mr, NULL, nm, target, 0, size);
+            memory_region_add_subregion(sysmem, base, mr);
+            continue;
+        }
+        g_hash_table_insert(byname, (gpointer)js(m, "name", "mem"), mr);
         if (!strcmp(kind, "ram")) {
             memory_region_init_ram(mr, NULL, nm, size, &error_fatal);
             if (size > best_ram) {
@@ -195,6 +264,7 @@ static void add_memory(MemoryRegion *sysmem, QDict *chip, const char *chip_name,
             }
         }
     }
+    g_hash_table_destroy(byname);
 }
 
 typedef qemu_irq (*IrqLookup)(void *opaque, int irq);
@@ -208,14 +278,30 @@ static void add_peripherals(QDict *chip, IrqLookup lookup, void *opaque)
         QDict *p = qobject_to(QDict, qlist_entry_obj(e));
         const char *model = js(p, "model", "generic");
         uint64_t base = ju(p, "base", 0);
-        int64_t irqn = qdict_haskey(p, "irq") ? (int64_t)ju(p, "irq", 0) : -1;
-        qemu_irq irq = irqn >= 0 ? lookup(opaque, irqn) : NULL;
+        qemu_irq irqs[CE_MAX_IRQS] = { NULL };
+        int n = 0;
+
+        if (qdict_haskey(p, "irqs")) {
+            QListEntry *ie;
+            QLIST_FOREACH_ENTRY(qdict_get_qlist(p, "irqs"), ie) {
+                QNum *q = qobject_to(QNum, qlist_entry_obj(ie));
+                int64_t v = -1;
+                if (q) {
+                    qnum_get_try_int(q, &v);
+                }
+                if (n < CE_MAX_IRQS) {
+                    irqs[n++] = v >= 0 ? lookup(opaque, v) : NULL;
+                }
+            }
+        } else if (qdict_haskey(p, "irq")) {
+            irqs[n++] = lookup(opaque, ju(p, "irq", 0));
+        }
 
         if (!strcmp(model, "pl011")) {
-            pl011_create(base, irq, serial_hd(ju(p, "uart_index", 0)));
+            pl011_create(base, irqs[0], serial_hd(ju(p, "uart_index", 0)));
             continue;
         }
-        chipemu_periph_create(desc_from_json(p), base, irq);
+        chipemu_periph_create(desc_from_json(p), base, irqs, n);
     }
 }
 
@@ -255,6 +341,9 @@ static void init_m(ChipEmuMachineState *cms, QDict *chip, QDict *cpu)
     object_property_add_child(OBJECT(ms), "armv7m", OBJECT(armv7m));
     qdev_prop_set_uint32(armv7m, "num-irq", ju(cpu, "nvic_irqs", 64));
     qdev_prop_set_string(armv7m, "cpu-type", cpu_type);
+    /* Cortex-M3/M4 bit-band aliases (0x22000000 -> SRAM, 0x42000000 -> periph):
+     * optional per vendor; STM32 implements it, ST's HAL relies on it. */
+    qdev_prop_set_bit(armv7m, "enable-bitband", jb(cpu, "bitband", false));
     qdev_connect_clock_in(armv7m, "cpuclk", sysclk);
     qdev_connect_clock_in(armv7m, "refclk", refclk);
     object_property_set_link(OBJECT(armv7m), "memory", OBJECT(sysmem),
@@ -348,6 +437,53 @@ static void init_a(ChipEmuMachineState *cms, QDict *chip, QDict *cpu)
     arm_load_kernel(ARM_CPU(first_cpu), ms, &cms->binfo);
 }
 
+/* ---- host -> emulator events ("chipemu-async" chardev) ----------------
+ * The PC sends {"bus":"EXTI","op":"poll"} when a host model changed its
+ * interrupt lines on its own (a button press, a sensor's data-ready). The
+ * emulator then asks that model for its line levels over the main bridge. */
+static CharBackend ce_async_be;
+static GString *ce_async_buf;
+
+static int ce_async_can_read(void *opaque)
+{
+    return 4096;
+}
+
+static void ce_async_read(void *opaque, const uint8_t *buf, int size)
+{
+    for (int i = 0; i < size; i++) {
+        if (buf[i] != '\n') {
+            g_string_append_c(ce_async_buf, buf[i]);
+            continue;
+        }
+        if (ce_async_buf->len) {
+            QObject *o = qobject_from_json(ce_async_buf->str, NULL);
+            QDict *d = o ? qobject_to(QDict, o) : NULL;
+            const char *bus = d ? qdict_get_try_str(d, "bus") : NULL;
+            if (bus) {
+                chipemu_host_poll(bus);
+            } else {
+                warn_report("chipemu: bad host event '%s'", ce_async_buf->str);
+            }
+            qobject_unref(o);
+        }
+        g_string_truncate(ce_async_buf, 0);
+    }
+}
+
+static void ce_async_attach(void)
+{
+    Chardev *chr = qemu_chr_find("chipemu-async");
+
+    if (!chr) {
+        return;
+    }
+    ce_async_buf = g_string_new(NULL);
+    qemu_chr_fe_init(&ce_async_be, chr, &error_fatal);
+    qemu_chr_fe_set_handlers(&ce_async_be, ce_async_can_read, ce_async_read,
+                             NULL, NULL, NULL, NULL, true);
+}
+
 static void chipemu_init(MachineState *ms)
 {
     ChipEmuMachineState *cms = CHIPEMU_MACHINE(ms);
@@ -382,6 +518,7 @@ static void chipemu_init(MachineState *ms)
     } else {
         init_a(cms, chip, cpu);
     }
+    ce_async_attach();
     /* descriptors are referenced by devices; keep the spec alive */
 }
 

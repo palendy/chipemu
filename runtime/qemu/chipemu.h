@@ -22,6 +22,7 @@ typedef enum {
     CE_I2C,
     CE_SPI,
     CE_MMC,
+    CE_HOST,        /* every access is answered by a Python model on the PC */
 } CEModel;
 
 /* Keep in sync with chipemu/roles.py */
@@ -41,6 +42,8 @@ typedef enum {
     CE_R_ARG, CE_R_CMD_INDEX, CE_R_CMD_TRIGGER, CE_R_RESP0, CE_R_RESP1,
     CE_R_RESP2, CE_R_RESP3, CE_R_DATA, CE_R_ERROR, CE_R_DATA_READY,
     CE_R_XFER_DONE, CE_R_CMD_DONE,
+    /* timer (added in v0.3) */
+    CE_R_PRESCALE,
     CE_R__COUNT
 } CERole;
 
@@ -53,6 +56,7 @@ typedef struct CEReg {
     uint32_t reset;
     uint32_t wmask;     /* bits that store written values        */
     uint32_t w1c;       /* write-1-to-clear bits                 */
+    uint32_t w0c;       /* write-0-to-clear bits (rc_w0)         */
     uint32_t trigger;   /* write-1 self-clearing action bits     */
     uint32_t flags;     /* CE_ACC_*                              */
 } CEReg;
@@ -62,6 +66,20 @@ typedef struct CEBind {
     int reg1;
     uint32_t mask;
 } CEBind;
+
+/* dst field follows src field on every read (e.g. RCC HSERDY <- HSEON) */
+typedef struct CEMirror {
+    CEBind dst;
+    CEBind src;
+} CEMirror;
+
+/* extra interrupt condition: flag field set AND enable field set */
+typedef struct CEIrqSrc {
+    CEBind flag;
+    CEBind en;
+} CEIrqSrc;
+
+#define CE_MAX_IRQS 16
 
 typedef struct CEPeriphDesc {
     const char *name;
@@ -75,6 +93,12 @@ typedef struct CEPeriphDesc {
     bool count_up;          /* timer counts up to LOAD        */
     bool periodic_default;  /* timer periodic if no binding   */
     int uart_index;         /* which -serial this UART uses   */
+    /* generic extensions (v0.3) */
+    int nmirrors;
+    const CEMirror *mirrors;
+    int nirqsrc;
+    const CEIrqSrc *irqsrc;
+    int nirqs;              /* output lines (host model may have several) */
 } CEPeriphDesc;
 
 #define TYPE_CHIPEMU_PERIPH "chipemu-periph"
@@ -82,9 +106,12 @@ OBJECT_DECLARE_SIMPLE_TYPE(CEPeriphState, CHIPEMU_PERIPH)
 
 extern const char *const chipemu_role_names[CE_R__COUNT];
 
-/* Create, realize and map a peripheral. irq may be NULL. */
+/* Create, realize and map a peripheral. irqs[i] may be NULL. */
 DeviceState *chipemu_periph_create(const CEPeriphDesc *desc, hwaddr base,
-                                   qemu_irq irq);
+                                   qemu_irq *irqs, int nirqs);
+
+/* Host-initiated event: re-read the interrupt lines of host model `name`. */
+void chipemu_host_poll(const char *name);
 
 /*
  * Host bridge: synchronous JSON-lines RPC over the chardev with id

@@ -171,7 +171,18 @@ class Emulator:
             args += ["-chardev", f"socket,id={cid},host=127.0.0.1,port={u.port}",
                      "-serial", f"chardev:{cid}"]
         self.bridge = Bridge(self.devices)
-        args += ["-chardev", f"socket,id=chipemu,host=127.0.0.1,port={self.bridge.port}"]
+        args += ["-chardev", f"socket,id=chipemu,host=127.0.0.1,port={self.bridge.port}",
+                 "-chardev", f"socket,id=chipemu-async,host=127.0.0.1,port={self.bridge.async_port}"]
+        # peripherals modelled in Python on the PC (model: host)
+        from . import models
+        self.host_ctx = models.HostContext(self.devices, self.bridge.notify)
+        proj = os.path.dirname(os.path.abspath(self.chip_yaml))
+        for p in emu["peripherals"]:
+            if p["model"] == "host":
+                hm = models.create(p, self.host_ctx, project_dir=os.getcwd() or proj)
+                self.host_ctx.hosts[p["name"]] = hm
+                self.bridge.hosts[p["name"]] = hm
+        self.hosts = self.host_ctx.hosts
 
         img = self.flash_image
         if self.firmware and self.load == "flash":

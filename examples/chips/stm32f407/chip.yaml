@@ -1,0 +1,126 @@
+# chipemu chip description for ST STM32F407 (the chip on the STM32F4-Discovery board).
+#
+# Every peripheral, register, field, offset and reset value comes from ST's
+# CMSIS-SVD file (vendor/STM32F407.svd, fetched by
+# examples/firmware/stm32f4_discovery/fetch_vendor.py). This file only adds
+# what an SVD cannot say: behaviour models, role bindings, interrupt numbers,
+# memory map, and the places where the SVD is wrong.
+#
+# Sources used below:
+#   [SVD]  vendor/STM32F407.svd (cmsis-svd-data, ST v1.2)
+#   [HDR]  ST cmsis_device_f4 v2.6.10 Include/stm32f407xx.h (IRQn_Type, __FPU_PRESENT)
+#   [LD]   ST STM32CubeF4 v1.28.1 example linker script STM32F407VGTX_FLASH.ld (MEMORY block)
+#   [EX]   ST STM32CubeF4 v1.28.1 STM32F4-Discovery examples (SystemClock_Config)
+chip:
+  name: stm32f407
+  title: ST STM32F407 (STM32F4-Discovery)
+  docs: [vendor/STM32F407.svd]
+
+svd: vendor/STM32F407.svd
+
+cpu:
+  core: cortex-m4
+  clock_hz: 168_000_000        # [EX] SystemClock_Config: HSE 8 MHz, PLL M=8 N=336 P=2
+  nvic_irqs: 82                # [HDR] last IRQn is FPU_IRQn = 81
+  reset_vector: 0x08000000     # [LD] ROM origin; BOOT0=0 maps it at 0x0 too (alias below)
+  bitband: true                # [HDR] PERIPH_BB_BASE/SRAM1_BB_BASE; HAL uses RCC_CR_PLLON_BB
+  assumed: >-
+    The CPU and bus clocks are fixed at the values ST's examples configure
+    (SYSCLK 168 MHz, APB1 timers 84 MHz). chipemu has no clock-tree model, so a
+    firmware that programs a different PLL setting still runs at these rates.
+    [SVD] says fpuPresent=false and nvicPrioBits=3; [HDR] says __FPU_PRESENT=1 and
+    __NVIC_PRIO_BITS=4. The header is what the firmware is built with and matches
+    the silicon, so the cortex-m4 model with FPU is used (SVD is wrong here).
+
+memory:
+  - {name: FLASH, kind: flash, base: 0x08000000, size: 1M}    # [LD] ROM
+  - {name: BOOT,  kind: alias, of: FLASH, base: 0x00000000,   # boot from main flash (BOOT0=0)
+     assumed: "BOOT0 pin low: main flash aliased at 0x0 (the Discovery board default)"}
+  - {name: SRAM,  kind: ram,   base: 0x20000000, size: 128K}  # [LD] RAM (SRAM1+SRAM2)
+  - {name: CCMRAM, kind: ram,  base: 0x10000000, size: 64K}   # [LD] CCMRAM
+
+# Model and roles on top of the SVD peripherals (merged by name).
+gpio_roles: &gpio
+  model: gpio
+  roles: {out: ODR, in: IDR, set: "BSRR[15:0]", clr: "BSRR[31:16]"}
+
+peripherals:
+  # Clock control: "ready" status bits follow their enable bits, so the
+  # firmware's wait-for-ready loops end at once (oscillators start instantly).
+  - name: RCC
+    mirrors:
+      CR.HSIRDY: CR.HSION
+      CR.HSERDY: CR.HSEON
+      CR.PLLRDY: CR.PLLON
+      CR.PLLI2SRDY: CR.PLLI2SON
+      "CFGR[3:2]": "CFGR[1:0]"     # SWS follows SW
+      BDCR.LSERDY: BDCR.LSEON
+      CSR.LSIRDY: CSR.LSION
+    assumed: "oscillators and PLLs lock instantly (no start-up delay modelled)"
+
+  - name: GPIOA
+    <<: *gpio
+  - name: GPIOB
+    <<: *gpio
+  - name: GPIOC
+    <<: *gpio
+  - name: GPIOD
+    <<: *gpio
+  - name: GPIOE
+    <<: *gpio
+
+  - name: USART2
+    model: uart
+    irq: 38                        # [HDR] USART2_IRQn
+    roles: {tx_data: DR.DR, rx_data: DR.DR, tx_ready: SR.TXE, rx_valid: SR.RXNE,
+            rx_irq_en: CR1.RXNEIE}
+    irq_sources: [[SR.TXE, CR1.TXEIE], [SR.TC, CR1.TCIE]]
+    overrides:
+      SR:
+        reset: 0xC0
+        fields: {TC: {access: w0c}, RXNE: {access: w0c}, CTS: {access: w0c}, LBD: {access: w0c}}
+    assumed: >-
+      [SVD] gives SR reset 0x00C00000, which leaves TXE and TC clear and makes
+      HAL_UART_Transmit time out. RM0090 USART_SR reset value is 0x0000_00C0
+      (TXE=TC=1); that value is used. TC/RXNE/CTS/LBD are rc_w0 in RM0090 but
+      plain read-write in [SVD]. Transmission completes instantly, so TC stays 1.
+
+  - name: TIM3
+    model: timer
+    irq: 29                        # [HDR] TIM3_IRQn
+    clock_hz: 84_000_000
+    count_up: true
+    roles: {load: ARR, count: CNT, enable: CR1.CEN, irq_en: DIER.UIE, irq_flag: SR.UIF,
+            prescale: PSC.PSC}
+    overrides:
+      SR: {access: w0c}
+    assumed: >-
+      TIM3 clock = 2 x PCLK1 = 84 MHz, from [EX] TIM_TimeBase (APB1 = HCLK/4).
+      Only the update event is modelled (no capture/compare, no UG-sets-UIF).
+      SR flags are rc_w0 in RM0090; [SVD] says read-write.
+
+  - name: SPI2
+    model: spi
+    irq: 36                        # [HDR] SPI2_IRQn
+    roles: {tx_data: DR.DR, rx_data: DR.DR, tx_ready: SR.TXE, rx_valid: SR.RXNE, busy: SR.BSY}
+    irq_sources: [[SR.TXE, CR2.TXEIE], [SR.RXNE, CR2.RXNEIE]]
+    assumed: "master mode only; each DR write is one full-duplex byte with the PC device"
+
+  # The I2C v1 block is an event-driven state machine (SB/ADDR/ADD10/BTF/TXE/RXNE,
+  # SR1-then-SR2 read to clear ADDR) that roles cannot express. It runs as a
+  # Python model on the PC instead (chipemu/host/models/stm32.py).
+  - name: I2C1
+    model: host
+    host_model: stm32_i2c_v1
+    irq: [31, 32]                  # [HDR] I2C1_EV_IRQn, I2C1_ER_IRQn
+
+  # EXTI turns GPIO edges into interrupts. It needs host-initiated events
+  # (a button pressed on the PC), so it is a Python model too; SYSCFG is one
+  # as well because EXTI reads its EXTICR port selection.
+  - name: EXTI
+    model: host
+    host_model: stm32_exti
+    irq: [6, 7, 8, 9, 10, 23, 40]  # [HDR] EXTI0..EXTI4, EXTI9_5, EXTI15_10
+  - name: SYSCFG
+    model: host
+    host_model: registers
