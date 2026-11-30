@@ -170,6 +170,11 @@ def run(project, sim="icarus", only=None, budget=None, out=sys.stdout):
                     log_file=os.path.join(tdir, "sim.log"))
         if not os.path.exists(rep_json):
             print(f"FAIL {name}: the RTL simulation did not finish (see {tdir}/sim.log)", file=out)
+            log = os.path.join(tdir, "sim.log")
+            if os.path.exists(log):
+                with open(log, errors="replace") as f:
+                    tail = [ln for ln in f.read().splitlines() if "ResourceWarning" not in ln][-25:]
+                print("\n".join("    | " + ln for ln in tail), file=out)
             rc = 1
             continue
         rep = json.load(open(rep_json))

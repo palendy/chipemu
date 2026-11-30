@@ -27,7 +27,7 @@ Ask which compiler the firmware team ships with. `gcc` is the default and works 
 
 ## 4b. RTL simulation (only for `eac cosim`)
 
-`pip install cocotb==1.9.2` and Icarus Verilog 11+ (`apt-get install iverilog`; Windows: MSYS2 `mingw-w64-x86_64-iverilog`). Verilator 5 is optional (`--sim verilator`). `eac doctor` shows both.
+`pip install cocotb==1.9.2` (it loads libpython: on Debian/Ubuntu also `apt-get install python3-dev`) and Icarus Verilog 11+ (`apt-get install iverilog`; Windows: MSYS2 `mingw-w64-x86_64-iverilog`). Verilator 5 is optional (`--sim verilator`). `eac doctor` shows both.
 
 ## 5. Models per role
 
