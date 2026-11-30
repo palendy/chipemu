@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""Stand-in for armlink, for checking the Arm Compiler 6 build path without a licence.
+
+NOT armlink. It reads the scatter file (common subset), writes the equivalent GNU
+linker script, defines the Image$$/Load$$ region symbols armlink would, supplies a
+minimal __main (scatter-load: copy RW, zero ZI, call main) and links with ld.lld.
+
+What it proves: every source compiles in armclang mode (__ARMCC_VERSION set),
+startup code takes the Arm Compiler branch, every symbol the firmware needs
+from the linker exists, the scatter file's regions fit the chip, and the image
+boots and passes tests on the emulator. What it does not prove: armlink's own
+scatter parser, the Arm C library, armlink diagnostics. A real armlink run with
+a licence closes that (see scripts/ac6check/README.md).
+
+Usage (as armlink): --scatter=F --entry=SYM [--keep=SYM ...] [--map] [--list=F]
+                    [--cpu=X] -o OUT objs...
+"""
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+SEL = {
+    "+RO": [".text", ".text.*", ".rodata", ".rodata.*", ".constdata", ".constdata.*"],
+    "+RO-CODE": [".text", ".text.*"],
+    "+RO-DATA": [".rodata", ".rodata.*", ".constdata", ".constdata.*"],
+    "+RW": [".data", ".data.*"],
+    "+ZI": [".bss", ".bss.*", "COMMON"],
+}
+ZI_SEL = {"+ZI"}
+
+
+def die(msg):
+    print(f"armlink (ac6check stand-in): error: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def num(tok):
+    tok = tok.strip()
+    if not re.fullmatch(r"[0-9a-fA-FxX+\-*/() ]+", tok):
+        die(f"unsupported scatter expression {tok!r}")
+    return int(eval(tok, {"__builtins__": {}}, {}))  # literals and + - * / only
+
+
+def strip_comments(text):
+    out = []
+    for ln in text.splitlines():
+        ln = re.sub(r"//.*|;.*", "", ln)
+        out.append(ln)
+    return "\n".join(out)
+
+
+def preprocess(path):
+    text = open(path, encoding="utf-8").read()
+    first = text.splitlines()[0] if text else ""
+    if first.startswith("#!"):
+        # '#! armclang -E --target=... -xc' : run the C preprocessor like armlink does
+        cmd = ["clang", "-E", "-P", "-x", "c", "-"]
+        cmd += [a for a in first[2:].split()[1:] if a.startswith(("-D", "-I"))]
+        body = "\n".join(text.splitlines()[1:])
+        text = subprocess.run(cmd, input=body, capture_output=True, text=True, check=True).stdout
+    return strip_comments(text)
+
+
+def parse_scatter(path):
+    """-> [ {name, base, size, regions: [ {name, base, rel, size, empty, sels:[(file, [secs], first)]} ]} ]"""
+    text = preprocess(path)
+    toks = re.findall(r"\{|\}|\([^)]*\)|[^\s{}()]+", text)
+    i, loads = 0, []
+
+    def header(stop):
+        nonlocal i
+        h = []
+        while toks[i] != stop:
+            h.append(toks[i])
+            i += 1
+        return h
+
+    while i < len(toks):
+        h = header("{")
+        i += 1
+        lname, lbase = h[0], num(h[1])
+        lsize = num(h[-1]) if len(h) > 2 and not h[-1].isalpha() else None
+        load = {"name": lname, "base": lbase, "size": lsize, "regions": []}
+        while toks[i] != "}":
+            eh = header("{")
+            i += 1
+            ename, b = eh[0], eh[1]
+            rel = b.startswith("+")
+            attrs = [t.upper() for t in eh[2:] if re.fullmatch(r"[A-Za-z_]+", t)]
+            nums = [t for t in eh[2:] if not re.fullmatch(r"[A-Za-z_]+", t)]
+            if "ALIGN" in attrs:
+                nums = nums[1:]
+            reg = {"name": ename, "base": num(b), "rel": rel, "empty": "EMPTY" in attrs,
+                   "size": num(nums[-1]) if nums else None, "sels": []}
+            while toks[i] != "}":
+                pat = toks[i]
+                i += 1
+                if not toks[i].startswith("("):
+                    die(f"region {ename}: expected '(selectors)' after {pat!r}")
+                parts = [p.strip() for p in toks[i][1:-1].split(",") if p.strip()]
+                i += 1
+                first = any(p.upper() in ("+FIRST", "+LAST") for p in parts)
+                secs = [p for p in parts if p.upper() not in ("+FIRST", "+LAST")]
+                reg["sels"].append((pat, secs, first))
+            i += 1
+            load["regions"].append(reg)
+        i += 1
+        loads.append(load)
+    return loads
+
+
+def file_pat(p):
+    if p in ("*", ".ANY"):
+        return "*"
+    return "*" + p.lstrip("*") if not p.startswith("*") else p
+
+
+def sec_pats(secs):
+    out_ro, out_zi = [], []
+    for s in secs:
+        key = s.upper()
+        if key.startswith("INROOT$$"):
+            continue
+        if key in SEL:
+            (out_zi if key in ZI_SEL else out_ro).extend(SEL[key])
+        elif key == "+RW+ZI" or key == "+RW +ZI":
+            out_ro += SEL["+RW"]
+            out_zi += SEL["+ZI"]
+        else:
+            out_ro.append(s)
+    return out_ro, out_zi
+
+
+def q(sym):
+    return f'"{sym}"'
+
+
+def linker_script(loads, entry):
+    L = [f"ENTRY({entry})", "SECTIONS", "{"]
+    regions = []
+    for load in loads:
+        prev_load_end = f"0x{load['base']:x}"
+        prev_exec_end = None
+        for r in load["regions"]:
+            n = r["name"]
+            if r["rel"]:
+                if prev_exec_end is None:
+                    die(f"region {n}: '+offset' needs a previous region")
+                addr = f"({prev_exec_end}) + 0x{r['base']:x}"
+            else:
+                addr = f"0x{r['base']:x}"
+            regions.append(r)
+            if r["empty"]:
+                size = r["size"] or 0
+                if size < 0:
+                    lo, hi = f"({addr}) - 0x{-size:x}", addr
+                else:
+                    lo, hi = addr, f"({addr}) + 0x{size:x}"
+                L.append(f"  {q('Image$$' + n + '$$Base')} = {lo};")
+                L.append(f"  {q('Image$$' + n + '$$ZI$$Base')} = {lo};")
+                L.append(f"  {q('Image$$' + n + '$$ZI$$Limit')} = {hi};")
+                L.append(f"  {q('Image$$' + n + '$$ZI$$Length')} = ({hi}) - ({lo});")
+                L.append(f"  {q('Image$$' + n + '$$Limit')} = {hi};")
+                L.append(f"  {q('Image$$' + n + '$$Length')} = ({hi}) - ({lo});")
+                r["_zi"] = (lo, hi)
+                prev_exec_end = hi
+                continue
+            body, zi = [], []
+            for fpat, secs, first in r["sels"]:
+                ro, z = sec_pats(secs)
+                fp = file_pat(fpat)
+                if ro:
+                    s = f"{fp}({' '.join(ro)})"
+                    body.append(f"KEEP({s})" if first else s)
+                if z:
+                    zi.append(f"{fp}({' '.join(z)})")
+            at = f"AT({prev_load_end})"
+            L.append(f"  .{n} {addr} : {at} ALIGN(4) {{")
+            L.append(f"    {q('Image$$' + n + '$$Base')} = .;")
+            L += [f"    {s}" for s in body]
+            L.append("    . = ALIGN(4);")
+            L.append(f"    {q('Image$$' + n + '$$RW$$Limit')} = .;")
+            L.append("  }")
+            L.append(f"  {q('Load$$' + n + '$$Base')} = LOADADDR(.{n});")
+            L.append(f"  {q('Load$$' + n + '$$Length')} = SIZEOF(.{n});")
+            L.append(f"  {q('Load$$' + n + '$$Limit')} = LOADADDR(.{n}) + SIZEOF(.{n});")
+            L.append(f"  {q('Image$$' + n + '$$RO$$Base')} = ADDR(.{n});")
+            L.append(f"  {q('Image$$' + n + '$$RO$$Limit')} = ADDR(.{n}) + SIZEOF(.{n});")
+            L.append(f"  {q('Image$$' + n + '$$RW$$Base')} = ADDR(.{n});")
+            L.append(f"  .{n}.zi (NOLOAD) : ALIGN(4) {{")
+            L.append(f"    {q('Image$$' + n + '$$ZI$$Base')} = .;")
+            L += [f"    {s}" for s in zi]
+            L.append("    . = ALIGN(4);")
+            L.append(f"    {q('Image$$' + n + '$$ZI$$Limit')} = .;")
+            L.append(f"    {q('Image$$' + n + '$$Limit')} = .;")
+            L.append("  }")
+            L.append(f"  {q('Image$$' + n + '$$ZI$$Length')} = SIZEOF(.{n}.zi);")
+            L.append(f"  {q('Image$$' + n + '$$Length')} = ADDR(.{n}.zi) + SIZEOF(.{n}.zi) - ADDR(.{n});")
+            prev_load_end = f"LOADADDR(.{n}) + SIZEOF(.{n})"
+            prev_exec_end = f"ADDR(.{n}.zi) + SIZEOF(.{n}.zi)"
+            r["_size"] = r["size"]
+        if load["size"] is not None:
+            L.append(f"  ASSERT(({prev_load_end}) <= 0x{load['base'] + load['size']:x}, "
+                     f"\"load region {load['name']} overflows its size\")")
+    for r in regions:
+        if not r["empty"] and r["size"] is not None and not r["rel"]:
+            n = r["name"]
+            L.append(f"  ASSERT({q('Image$$' + n + '$$Limit')} <= 0x{r['base'] + r['size']:x}, "
+                     f"\"execution region {n} overflows its size\")")
+    L.append("  /DISCARD/ : { *(.ARM.exidx*) *(.ARM.extab*) *(.eh_frame*) *(.note*) }")
+    L.append("}")
+    return "\n".join(L) + "\n", regions
+
+
+def stub_main(regions):
+    """__main: what the Arm C library's scatter-loader does for uncompressed regions."""
+    ext, body = [], []
+    for k, r in enumerate(regions):
+        if r["empty"]:
+            continue
+        n = r["name"]
+        for tag, sym in (("lb", f"Load$$${n}$$Base"), ("eb", f"Image$${n}$$RW$$Base"),
+                         ("el", f"Image$${n}$$RW$$Limit"), ("zb", f"Image$${n}$$ZI$$Base"),
+                         ("zl", f"Image$${n}$$ZI$$Limit")):
+            sym = sym.replace("$$$", "$$")
+            ext.append(f'extern unsigned char {tag}{k}[] __asm__("{sym}");')
+        body.append(f"  if ((unsigned long)lb{k} != (unsigned long)eb{k}) for (s = lb{k}, d = eb{k}; d < el{k};) *d++ = *s++;")
+        body.append(f"  for (d = zb{k}; d < zl{k};) *d++ = 0;")
+    return "\n".join([
+        "/* generated by scripts/ac6check/armlink: stand-in for the Arm C library __main */",
+        "extern int main(void);",
+        *ext,
+        "void *memcpy(void *d, const void *s, unsigned long n)"
+        " { unsigned char *a = d; const unsigned char *b = s; while (n--) *a++ = *b++; return d; }",
+        "void *memset(void *d, int c, unsigned long n)"
+        " { unsigned char *a = d; while (n--) *a++ = (unsigned char)c; return d; }",
+        "void __main(void)",
+        "{",
+        "  volatile unsigned char *d; const unsigned char *s;",
+        *body,
+        "  main();",
+        "  for (;;) ;",
+        "}",
+        "",
+    ])
+
+
+def elf_arch(path):
+    data = open(path, "rb").read(64)
+    if data[:4] != b"\x7fELF":
+        return None
+    return struct.unpack_from("<H", data, 18)[0]  # 40 = ARM, 183 = AArch64
+
+
+def main(argv):
+    scatter = entry = out = listf = cpu = None
+    keep, objs = [], []
+    it = iter(argv)
+    for a in it:
+        if a.startswith("--scatter="):
+            scatter = a.split("=", 1)[1]
+        elif a == "--scatter":
+            scatter = next(it)
+        elif a.startswith("--entry="):
+            entry = a.split("=", 1)[1]
+        elif a.startswith("--keep="):
+            keep.append(a.split("=", 1)[1])
+        elif a.startswith("--list="):
+            listf = a.split("=", 1)[1]
+        elif a.startswith("--cpu="):
+            cpu = a.split("=", 1)[1]
+        elif a == "-o":
+            out = next(it)
+        elif a in ("--vsn", "--version_number"):
+            print("ac6check armlink stand-in (not Arm Compiler)")
+            return 0
+        elif a.startswith("-"):
+            continue  # --map, --info, --strict, ... accepted and ignored
+        else:
+            objs.append(a)
+    if not (scatter and out and objs):
+        die("need --scatter, -o and objects")
+    loads = parse_scatter(scatter)
+    script, regions = linker_script(loads, entry or "__main")
+    arch = elf_arch(objs[0])
+    tmp = tempfile.mkdtemp(prefix="ac6check-")
+    try:
+        ld = os.path.join(tmp, "scatter.ld")
+        open(ld, "w").write(script)
+        stub_c, stub_o = os.path.join(tmp, "main_stub.c"), os.path.join(tmp, "main_stub.o")
+        open(stub_c, "w").write(stub_main(regions))
+        if arch == 183:
+            tgt = ["--target=aarch64-none-elf", "-mgeneral-regs-only"]
+            libgcc = subprocess.run(["aarch64-linux-gnu-gcc", "-print-libgcc-file-name"],
+                                    capture_output=True, text=True).stdout.strip()
+        elif arch == 40:
+            tgt = ["--target=thumbv6m-none-eabi", "-mfloat-abi=soft"]
+            libgcc = subprocess.run(["arm-none-eabi-gcc", f"-mcpu={cpu or 'cortex-m0'}", "-mthumb",
+                                     "-print-libgcc-file-name"], capture_output=True, text=True).stdout.strip()
+        else:
+            die(f"{objs[0]}: only Cortex-M (Thumb) and AArch64 objects are supported")
+        subprocess.run(["clang", *tgt, "-O1", "-ffreestanding", "-fno-builtin", "-c", stub_c, "-o", stub_o],
+                       check=True)
+        lld = shutil.which("ld.lld") or die("ld.lld not found")
+        cmd = [lld, "--gc-sections", "-static", "-T", ld, "-o", out, *objs, stub_o]
+        if libgcc and os.path.exists(libgcc):
+            cmd.append(libgcc)
+        for k in keep:
+            cmd.append(f"--undefined={k.split('(')[0]}")
+        cmd.append(f"--undefined={entry or '__main'}")
+        if listf:
+            cmd += ["-Map", listf]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        sys.stderr.write(r.stderr)
+        if r.returncode:
+            sys.stderr.write(f"--- generated linker script ({ld}) ---\n{script}")
+            return r.returncode
+    finally:
+        if not os.environ.get("AC6CHECK_KEEP_TMP"):
+            shutil.rmtree(tmp, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

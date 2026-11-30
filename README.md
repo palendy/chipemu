@@ -1,4 +1,4 @@
-# EAC (Emulate Any Chip): 칩이 나오기 전에 펌웨어를 돌려보는 에뮬레이터 생성기 (v0.4)
+# EAC (Emulate Any Chip): 칩이 나오기 전에 펌웨어를 돌려보는 에뮬레이터 생성기 (v0.5)
 
 Arm Cortex-M / Cortex-A 칩의 설계 문서, IP-XACT, RTL을 주면 PC에서 돌아가는
 칩 에뮬레이터를 만들고, 그 위에서 펌웨어를 **빌드 → 다운로드 → 실행 → 테스트 → 디버그**
@@ -64,6 +64,14 @@ eac debug                                     # 리셋에서 정지, GDB :1234
 eac test --backend renode                     # 같은 테스트를 Renode에서 (renode 경로는 doctor가 찾음)
 ```
 
+내 칩으로 바로 시작하기 (칩 정의 `chip.yaml`이 있으면):
+
+```bash
+eac new-fw path/to/chip.yaml -o firmware/bringup  # 칩 정의에서 펌웨어 프로젝트 생성
+cd firmware/bringup && eac build && eac test     # "hello from <chip>" 이 나오면 통과
+eac build --toolchain armclang --toolchain-path <armclang bin>   # 같은 프로젝트를 Arm Compiler로
+```
+
 RTL만 있는 칩 예시(RS3100, Cortex-M3, OpenCores IP):
 
 ```bash
@@ -82,13 +90,15 @@ make && eac test         # 8개 ST 예제가 LED, UART, I2C, SPI, EXTI로 통과
 ```
 
 툴체인 교체: `eac build --toolchain armclang --toolchain-path <bin 디렉터리>`
-(또는 `eac.yaml`의 `toolchain:`). armcc(AC5)는 Cortex-M/AArch32 전용입니다.
+(또는 `eac.yaml`의 `toolchain:`). armcc(AC5)는 Armv7-M 이하 Cortex-M과 AArch32 전용입니다.
+펌웨어 Makefile이 eac 공용 규칙(`include $(EAC_MK)`)을 쓰면 gcc, armclang, armcc가 한 파일로 빌드됩니다.
 
 ## 명령
 
 | 명령 | 하는 일 |
 |---|---|
 | `eac validate chip.yaml` | 주소 겹침, IRQ 범위, 필수 역할, 필드 겹침 검사 |
+| `eac new-fw chip.yaml -o DIR` | 칩 정의에서 펌웨어 프로젝트 생성 (Makefile, link.ld + scatter, startup, UART hello, 첫 테스트) |
 | `eac gen chip.yaml` | 에뮬레이터 사양, C 헤더, 보고서, Renode 파일 생성 |
 | `eac import-ipxact comp.xml -o ip.yaml` | IP-XACT 레지스터 맵을 IP YAML로 |
 | `eac rtl-scan rtl/*.sv` | RTL에서 레지스터 오프셋 후보 추출 |
@@ -110,6 +120,25 @@ Claude Code 안에서는 `/eac:emu-mode <할 일>` 하나만 기억하면 됩니
 | `/eac:emu-mode` | 모든 작업의 정문 |
 | `/eac:emu-help` | 어떤 플레이북/스킬을 쓸지 묻기 (작업은 시작 안 함) |
 | `/eac:setup` | QEMU, 툴체인, 역할별 모델 설정 |
+
+## v0.5에서 확인한 것: 현업에 바로 적용하기
+
+목표는 "칩 정의가 있으면 그날 바로 펌웨어를 돌린다"와 "회사 컴파일러(armclang/armcc)로 빌드한
+이미지가 그대로 돈다"였습니다.
+
+| 항목 | 결과 |
+|---|---|
+| `eac new-fw`: 칩 정의 → 펌웨어 프로젝트 | M3(RS3100), M4, M33(NX2200), A53, A7, STM32F407에서 생성 즉시 빌드, QEMU/Renode 첫 테스트 통과 |
+| Arm Compiler 경로 (라이선스 없는 대역, `scripts/ac6check`) | demo_m4, demo_a53, RS3100이 armclang 모드로 빌드되어 QEMU/Renode 통과. RS3100은 그 이미지로 RTL cosim 11/11 MATCH |
+| 대역이 찾은 실제 버그 | demo_a53 시작 코드가 armclang에서 GNU 링커 심벌 `__stack_top`을 써서 armlink 링크가 실패했을 것 (수정) |
+| `eac build` 안전장치 | 없는 컴파일러는 실행 파일 이름으로 알려 줌. `TOOLCHAIN`을 무시하는 Makefile이나 남은 오브젝트로 엉뚱한 컴파일러 이미지가 나오면 실패 처리 |
+| 칩 정의로 새로 표현되는 것 | NVIC 우선순위 비트, MPU 유무, 읽으면 0인 미매핑 창(`kind: raz`), 레지스터 쓰기 소프트웨어 리셋(키, 원인 비트, 전원 리셋에만 지워지는 레지스터) |
+| RS3100에 반영 | RTL대로 3비트 우선순위, MPU 없음, 0x4000_6000~ 미매핑 창 읽기 0, SWRST 키 리셋 후 RSTSTAT.SW=1, SCRATCH 유지. QEMU/Renode 양쪽 확인 |
+| cosim 기록 | Renode 실행기에서도 `eac test --record` 가능. Renode 기록으로도 RS3100 cosim MATCH |
+| Renode Cortex-A7 | Renode에 A7 타입이 없어 실패하던 것을 같은 아키텍처 코어로 실행하도록 수정 |
+
+회사에서 실제 armclang/armcc로 마지막 확인 한 번: `python scripts/compiler_check.py --toolchain armclang
+--toolchain-path <bin>` (예제 3개와 `eac new-fw` 펌웨어 3개를 그 컴파일러로 빌드하고 테스트, 결과 파일 생성).
 
 ## v0.4에서 확인한 것: RTL이 칩이 되고, 칩이 에뮬레이터가 되고, RTL과 대조된다
 
@@ -198,14 +227,15 @@ GitHub Actions로 Cortex-M 예제가 통과합니다.
 
 ## 아직 안 된 것 / 확인 못 한 것
 
-- **armcc / armclang 실물**: 라이선스와 Arm 다운로드 서버 접근이 필요합니다. 자기 PC에서
-  `eac build --toolchain armclang --toolchain-path <bin>`으로 쓰면 됩니다. armlib를 쓸 때는
-  semihosting 비활성화(`__use_no_semihosting`) 등 조정이 필요할 수 있습니다.
+- **armcc / armclang 실물**: 라이선스가 있는 PC에서 `scripts/compiler_check.py`를 한 번 돌려야 닫힙니다.
+  라이선스 없는 대역으로 확인한 범위와 안 되는 범위는 [가이드 4장](docs/guide/04-firmware.md)에 있습니다.
+  Arm C 라이브러리의 stdio나 `exit`를 쓰면 semihosting 호출이 생기니 `__use_no_semihosting`과
+  retarget 함수를 넣으십시오.
 - **Windows**: GitHub Actions(windows-latest, MSYS2로 QEMU 빌드)에서 Cortex-M 예제 테스트가 통과합니다.
   Renode와 cosim은 Linux에서만 확인했습니다.
 - **cosim의 범위**:
   - CPU는 시뮬레이션하지 않고 주변장치 버스 포트부터 재생합니다. CPU 코어와 AHB 브리지는 대상이 아닙니다.
-  - 기록은 QEMU 실행기에서만 됩니다.
+  - 기록은 QEMU와 Renode 모두 됩니다. Renode 기록의 시각은 Renode 동기화 단위로 거칩니다(값 대조에는 영향 없음).
   - Icarus는 약 2만 사이클/초라 25ms짜리 테스트에 몇 분이 걸립니다. Verilator(`--sim verilator`, 5.020)로도
     같은 기록이 MATCH임을 개발용 RS3100 펌웨어 하나로 확인했습니다.
   - 전송 시간과 baud 정확도는 에뮬레이터가 모델링하지 않습니다. cosim의 "RTL에서 시간이 걸린 곳" 표가
@@ -226,6 +256,10 @@ agents/                         emu-agent (위임), spec-auditor (읽기 전용 
 docs/architecture.md            pstack 분석과 eac 대응표
 docs/guide/                     한국어 사용 가이드 7장
 scripts/check_plugin.py         플러그인 구조 검사 (스킬 참조, 플레이북 목록, 원칙 색인, 역할 순서)
+scripts/regress.sh              회귀 전체 (예제, Arm Compiler 대역 경로, new-fw 행렬), CI와 같음
+scripts/ac6check/               라이선스 없이 Arm Compiler 6 경로를 확인하는 대역 armclang/armlink
+scripts/compiler_check.py       실제 armclang/armcc로 한 번에 확인 (라이선스 있는 PC에서)
+eac/data/toolchain.mk           펌웨어 공용 빌드 규칙 (gcc / armclang / armcc)
 eac/                            Python 패키지 (사양, 생성기, 호스트 브리지, CLI, cosim)
 runtime/qemu/                   QEMU에 넣는 범용 머신과 주변장치 런타임 (C)
 runtime/renode/                 같은 사양을 읽는 Renode 주변장치 (C#, Renode가 로드 시 컴파일)

@@ -11,7 +11,7 @@ import struct
 def boot_flash(emu):
     rv = emu["cpu"]["reset_vector"]
     for m in emu["memory"]:
-        if m["kind"] != "ram" and m["base"] <= rv < m["base"] + m["size"]:
+        if m["kind"] in ("flash", "rom") and m["base"] <= rv < m["base"] + m["size"]:
             return m
     for m in emu["memory"]:
         if m["kind"] == "flash":
@@ -81,3 +81,44 @@ def build(emu, firmware, out_path, bin_offset=0):
     with open(out_path, "wb") as f:
         f.write(img)
     return fl, placed, skipped
+
+
+def producer(path):
+    """Which toolchain built this ELF, from its .comment section: 'gcc', 'armclang'
+    (Arm Compiler 6, or the ac6check stand-in built on clang), 'armcc' (Arm Compiler 5)
+    or None when it cannot tell."""
+    data = open(path, "rb").read()
+    if data[:4] != b"\x7fELF" or data[4] != 1 and data[4] != 2:
+        return None
+    is64 = data[4] == 2
+    try:
+        if is64:
+            shoff, = struct.unpack_from("<Q", data, 0x28)
+            shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x3A)
+        else:
+            shoff, = struct.unpack_from("<I", data, 0x20)
+            shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x2E)
+
+        def sh(i):
+            o = shoff + i * shentsize
+            if is64:
+                name, _, _, _, off, size = struct.unpack_from("<IIQQQQ", data, o)
+            else:
+                name, _, _, _, off, size = struct.unpack_from("<IIIIII", data, o)
+            return name, off, size
+        _, stroff, _ = sh(shstrndx)
+        comment = b""
+        for i in range(shnum):
+            name, off, size = sh(i)
+            if data[stroff + name:stroff + name + 9] == b".comment\x00":
+                comment = data[off:off + size]
+    except struct.error:
+        return None
+    if b"ARM C/C++ Compiler" in comment or b"armcc" in comment:
+        return "armcc"
+    if b"armclang" in comment or b"armlink" in comment or b"Arm Compiler" in comment \
+            or b"clang version" in comment:
+        return "armclang"
+    if b"GCC:" in comment:
+        return "gcc"
+    return None

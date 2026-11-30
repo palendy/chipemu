@@ -20,6 +20,11 @@ For each register block, follow `../emu-mode/references/rtl-reading.md`: write d
 
 From the SoC top: interconnect address decode gives each instance's `base` and `size`; the interrupt concatenation into the NVIC/GIC gives `irq` (check the bit-0 convention); clock generator gives `clock_hz` when a fixed divider is visible, else `assumed:`.
 
+Also from the top, because firmware sees them:
+- Core configuration parameters (Cortex-M `NUM_IRQ`, priority bits, MPU present): `nvic_irqs`, `nvic_prio_bits`, `mpu_regions: 0` when there is no MPU.
+- What the decoder does with an address nobody claims: an ERROR response stays unmapped (faults); a default slave that returns 0 is a `kind: raz` memory window over that range.
+- Reset structure: a register write that pulls the system reset (`system_reset`, with `system_reset_key` when a key is compared), the cause bit it sets (`reset_cause`), and registers clocked by the power-on reset only (`keep_on_reset`).
+
 ## Know the IP
 
 Standard IP inside the RTL has a built-in model; use it instead of rebuilding it from roles:

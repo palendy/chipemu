@@ -199,7 +199,8 @@ class Emulator:
         self.host_ctx = models.HostContext(self.devices, self.bridge.notify, bus=self.bridge.handle)
         for p in emu["peripherals"]:
             if p["model"] == "host":
-                hm = models.create(p, self.host_ctx, project_dir=os.getcwd())
+                hm = models.create(p, self.host_ctx, project_dir=os.getcwd(),
+                                   chip_dir=os.path.dirname(os.path.abspath(self.chip_yaml)))
                 self.host_ctx.hosts[p["name"]] = hm
                 self.bridge.hosts[p["name"]] = hm
         self.hosts = self.host_ctx.hosts
@@ -233,7 +234,7 @@ class Emulator:
         self.env = {"EAC_BRIDGE_PORT": str(self.bridge.port),
                     "EAC_ASYNC_PORT": str(self.bridge.async_port)}
         L = [f"include @{rb.RUNTIME_CS}", f'mach create "{emu["name"]}"',
-             f"machine LoadPlatformDescription @{repl}"]
+             f"machine LoadPlatformDescription @{repl}"] + rb.monitor_lines(emu)
         for p in sorted((p for p in emu["peripherals"] if "uart_index" in p),
                         key=lambda p: p["uart_index"]):
             port = free_port()
@@ -301,8 +302,6 @@ class Emulator:
         env.update(self.env)
         rec = env.get("EAC_TRACE_FILE")
         if rec:
-            if self.backend != "qemu":
-                raise RuntimeError("recording for eac cosim needs the QEMU backend")
             with open(rec, "a") as f:     # a new power-on in the recording
                 f.write(json.dumps({"t": "start", "chip": os.path.abspath(self.chip_yaml),
                                     "firmware": os.path.abspath(self.firmware or "")},

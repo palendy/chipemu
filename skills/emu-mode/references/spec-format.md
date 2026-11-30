@@ -12,16 +12,24 @@ cpu:
   reset_vector: 0x0        # M: where the vector table is; A: RVBAR (AArch64) or 0 / 0xFFFF0000 (AArch32)
   nvic_irqs: 32            # Cortex-M only
   bitband: false           # Cortex-M3/M4: 0x22000000/0x42000000 bit-band aliases (STM32 has them)
+  nvic_prio_bits: 4        # Cortex-M: implemented priority bits (__NVIC_PRIO_BITS); NVIC_IPR keeps the top N.
+                           #   Not given: SVD <nvicPrioBits>, else 8 (M0: 2) and an assumption in the report
+  mpu_regions: 8           # Cortex-M: 0 = no MPU (MPU_TYPE reads 0), 8 or 16. Not given: the core's default
+                           #   (SVD <mpuPresent>false also means 0)
   count: 1                 # Cortex-A: cores
   el3: true                # Cortex-A: EL3 implemented (boot at EL3)
   el2: false
   timer_hz: 25_000_000     # Cortex-A: generic timer (CNTFRQ)
   gic: {version: 2, dist_base: 0x08000000, cpu_base: 0x08010000, num_spi: 64}
 
-memory:                    # kind: flash (download target, read-only to CPU) | rom | ram | alias
+memory:                    # kind: flash (download target, read-only to CPU) | rom | ram | alias | raz
   - {name: FLASH, kind: flash, base: 0x0, size: 256K}
   - {name: SRAM,  kind: ram,   base: 0x20000000, size: 64K}
   - {name: BOOT,  kind: alias, of: FLASH, base: 0x0}   # second address of an earlier region
+  - {name: APB_WIN, kind: raz, base: 0x40000000, size: 64K}
+    # raz: the bus answers but nothing is there: reads 0, writes ignored, no bus error
+    # (an interconnect default slave). Memories and peripherals inside it take precedence.
+    # Without it, an unmapped access faults (BusFault / data abort), like an AHB ERROR response.
 
 svd: vendor/chip.svd       # optional: take every peripheral (registers, fields, resets)
                            # from a CMSIS-SVD file; entries under peripherals: with the
@@ -42,11 +50,16 @@ peripherals:
     irq_sources: [[SR.TXE, CR1.TXEIE]]          # extra IRQ: flag AND enable (any model)
     clears: {INTCLR: RIS.INT, CR.IACK: SR.IF}   # any write to INTCLR / writing 1 to CR.IACK clears the field
     clock_gate: SYSCTRL.CLKRDY.UART0            # while that bit is 0: reads 0, writes dropped (warned once)
+    system_reset: SWRST                         # a write here resets the whole chip (REG: any nonzero write,
+    system_reset_key: 0x5A5A0001                #   REG.FIELD: writing 1); with a key, only that 32-bit value
+    reset_cause: RSTSTAT.SW                     # set after a reset this peripheral requested
+    keep_on_reset: [RSTSTAT, SCRATCH]           # only power-on reset clears these (survive SWRST, SYSRESETREQ)
     assumed: "why something here is a guess"
 
   - name: I2C1               # behaviour roles cannot express: a Python model on the PC
     model: host
-    host_model: stm32_i2c_v1 # eac/host/models/*, or "module:Class" from the project dir
+    host_model: stm32_i2c_v1 # eac/host/models/*, or "module:Class": module from the firmware
+                           # project dir, or next to chip.yaml / its models/ or ip/ folder
     irq: [31, 32]            # host models may drive several lines (bit i = irq[i])
 ```
 
@@ -182,3 +195,7 @@ the runtimes (`runtime/qemu/eac-periph.c`, `runtime/renode/EacPeriph.cs`,
 The same `chip.emu.json`, board devices and tests run on QEMU (default) and on
 Renode (`eac test --backend renode`, runtime `runtime/renode/EacPeriph.cs`
 compiled by Renode at load time).
+
+Renode 1.15 has no cortex-a7, a35, a57 or a72 CPU type. EAC runs them there as the nearest
+core of the same architecture (a7 as a15; a35, a57, a72 as a53) and says so in the
+generated `.repl`. MIDR and implementation-defined registers then differ from QEMU.

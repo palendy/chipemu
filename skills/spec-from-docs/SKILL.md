@@ -18,6 +18,8 @@ Open a todo list with one entry per phase before reading anything: Locate, Chip 
 
 Write `chip`, `cpu`, `memory` and the peripheral instance list in `chip.yaml` (format: `../emu-mode/references/spec-format.md`). Convert IRQ numbers to the EAC convention (Cortex-M: IRQn from 0; Cortex-A: GIC INTID, SPI n = 32 + n) and cite the table. A peripheral without an interrupt line has no `irq`.
 
+Cortex-M core options from the "core configuration" table (`__NVIC_PRIO_BITS`, MPU present): `nvic_prio_bits`, `mpu_regions`. Reserved address ranges documented as "reads 0, writes ignored" are `kind: raz` windows; ranges documented as "bus error" stay unmapped. A software-reset register goes on its block as `system_reset` (+ `system_reset_key`, `reset_cause`, `keep_on_reset` for registers only power-on clears).
+
 ## Phase C: Blocks
 
 Per block (fan out with **swarm** when there are more than three new blocks):

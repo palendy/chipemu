@@ -7,5 +7,6 @@ CPU      = cortex-m4
 LDSCRIPT = link.ld
 SCATTER  = dm4100.sct
 ENTRY    = Reset_Handler
+KEEP     = vector_table
 SRCS     = startup.c platform.c app.c drivers.c
 include ../common/toolchain.mk

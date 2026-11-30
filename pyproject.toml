@@ -1,6 +1,6 @@
 [project]
 name = "eac"
-version = "0.4.0"
+version = "0.5.0"
 description = "Emulate Any Chip (EAC): generate PC emulators for Arm Cortex-M/A chips from design docs, and run firmware on them"
 requires-python = ">=3.9"
 dependencies = ["PyYAML>=5"]
@@ -14,3 +14,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["eac*"]
+
+[tool.setuptools.package-data]
+eac = ["data/*.mk", "data/templates/*"]

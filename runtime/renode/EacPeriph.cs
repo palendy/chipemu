@@ -165,6 +165,7 @@ namespace Antmicro.Renode.Peripherals.Eac
                 lines[i] = new GPIO();
             }
             Connections = lines;
+            lineLevel = new bool[lines.Count];
             if(model == "timer")
             {
                 timer = new LimitTimer(machine.ClockSource, clockHz, this, "timer", 0xFFFFFFFF,
@@ -341,6 +342,16 @@ namespace Antmicro.Renode.Peripherals.Eac
             stopClearsNack = p.TryGetProperty("stop_clears_nack", out var scn) && scn.GetBoolean();
             readSetsNack = p.TryGetProperty("read_sets_nack", out var rsn) && rsn.GetBoolean();
             regShift = p.TryGetProperty("reg_shift", out var rs) ? rs.GetInt32() : 0;
+            if(p.TryGetProperty("sysreset", out var sr))
+            {
+                sysreset = new Bind { Reg1 = sr[0].GetInt32(), Mask = (uint)sr[1].GetUInt64() };
+                sysresetKeyed = sr.GetArrayLength() >= 3;
+                if(sysresetKeyed) sysresetKey = (uint)sr[2].GetUInt64();
+            }
+            if(p.TryGetProperty("reset_cause", out var rc))
+            {
+                resetCause = new Bind { Reg1 = rc[0].GetInt32(), Mask = (uint)rc[1].GetUInt64() };
+            }
         }
 
         static uint U(JsonElement e, string k, uint def)
@@ -426,7 +437,7 @@ namespace Antmicro.Renode.Peripherals.Eac
             }
             if(model == "ns16550")
             {
-                Connections[0].Set((NsIir() & 1) == 0);
+                SetLine(0, (NsIir() & 1) == 0);
                 return;
             }
             Refresh();
@@ -453,7 +464,7 @@ namespace Antmicro.Renode.Peripherals.Eac
             {
                 lvl |= BGet(s.Item1) != 0 && BGet(s.Item2) != 0;
             }
-            Connections[0].Set(lvl);
+            SetLine(0, lvl);
         }
 
         // ---- timer ----------------------------------------------------------------
@@ -643,6 +654,7 @@ namespace Antmicro.Renode.Peripherals.Eac
             if(nv == gpioOut) return;
             if(trace) Console.Error.WriteLine($"[eac] {PeriphName} OUT 0x{gpioOut:x8} -> 0x{nv:x8}");
             gpioOut = nv;
+            Rec($"\"t\":\"o\",\"p\":\"{PeriphName}\",\"v\":{nv}");
             Bridge.Call(PeriphName, $"\"op\":\"out\",\"value\":{nv}");
         }
 
@@ -653,7 +665,7 @@ namespace Antmicro.Renode.Peripherals.Eac
             var lv = (uint)v.GetInt64();
             for(var i = 0; i < Math.Max(nirqs, 1); i++)
             {
-                if((((lv ^ hostIrq) >> i) & 1) != 0) Connections[i].Set(((lv >> i) & 1) != 0);
+                if((((lv ^ hostIrq) >> i) & 1) != 0) SetLine(i, ((lv >> i) & 1) != 0);
             }
             hostIrq = lv;
         }
@@ -788,7 +800,56 @@ namespace Antmicro.Renode.Peripherals.Eac
             UpdateIrq();
         }
 
+        // ---- `eac test --record`: same JSON lines as the QEMU runtime (input of eac cosim)
+        static readonly object recLock = new object();
+        static System.IO.StreamWriter recFile;
+        static bool recChecked;
+
+        void Rec(string body)
+        {
+            lock(recLock)
+            {
+                if(!recChecked)
+                {
+                    recChecked = true;
+                    var p = Environment.GetEnvironmentVariable("EAC_TRACE_FILE");
+                    if(!string.IsNullOrEmpty(p))
+                    {
+                        recFile = new System.IO.StreamWriter(p, true) { AutoFlush = true };
+                    }
+                }
+                if(recFile == null) return;
+                var ns = (long)(machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds * 1e9);
+                recFile.Write("{\"ns\":" + ns + "," + body + "}\n");
+            }
+        }
+
+        void SetLine(int i, bool level)
+        {
+            if(lineLevel[i] != level)
+            {
+                lineLevel[i] = level;
+                Rec($"\"t\":\"i\",\"p\":\"{PeriphName}\",\"l\":{i},\"v\":{(level ? 1 : 0)}");
+            }
+            Connections[i].Set(level);
+        }
+
         uint Read(long off, int size)
+        {
+            var on = ClockOn();
+            var v = ReadInner(off, size);
+            Rec($"\"t\":\"r\",\"p\":\"{PeriphName}\",\"o\":{off},\"n\":{size},\"v\":{v}" + (on ? "" : ",\"g\":1"));
+            return v;
+        }
+
+        void Write(long off, uint val0, int size)
+        {
+            var on = ClockOn();
+            Rec($"\"t\":\"w\",\"p\":\"{PeriphName}\",\"o\":{off},\"n\":{size},\"v\":{val0}" + (on ? "" : ",\"g\":1"));
+            WriteInner(off, val0, size);
+        }
+
+        uint ReadInner(long off, int size)
         {
             if(!ClockOn())
             {
@@ -847,7 +908,7 @@ namespace Antmicro.Renode.Peripherals.Eac
             }
         }
 
-        void Write(long off, uint val0, int size)
+        void WriteInner(long off, uint val0, int size)
         {
             if(!ClockOn())
             {
@@ -891,6 +952,13 @@ namespace Antmicro.Renode.Peripherals.Eac
                     {
                         values[c.Item2.Reg1 - 1] &= ~c.Item2.Mask;
                     }
+                }
+                if(sysreset.Bound && sysreset.Reg1 - 1 == idx &&
+                   (sysresetKeyed ? (bm == 0xFFFFFFFF && val == sysresetKey) : (val & bm & sysreset.Mask) != 0))
+                {
+                    if(trace) Console.Error.WriteLine($"[eac] {PeriphName} {regs[idx].Name}: system reset requested");
+                    causePending = resetCause.Bound;
+                    machine.RequestReset();
                 }
                 switch(model)
                 {
@@ -940,7 +1008,17 @@ namespace Antmicro.Renode.Peripherals.Eac
         {
             lock(locker)
             {
-                for(var i = 0; i < regs.Count; i++) values[i] = regs[i].ResetValue;
+                for(var i = 0; i < regs.Count; i++)
+                {
+                    // KEEP (4): only power-on reset clears it; later resets are system resets
+                    if(!(porDone && (regs[i].Flags & 4) != 0)) values[i] = regs[i].ResetValue;
+                }
+                if(causePending)
+                {
+                    values[resetCause.Reg1 - 1] |= resetCause.Mask;
+                    causePending = false;
+                }
+                porDone = true;
                 rxFifo.Clear();
                 if(timer != null)
                 {
@@ -958,6 +1036,7 @@ namespace Antmicro.Renode.Peripherals.Eac
                 nsLcr = 0x03;
                 nsThrePend = false;
                 foreach(var c in Connections.Values) c.Unset();
+                for(var i = 0; i < lineLevel.Length; i++) lineLevel[i] = false;
             }
         }
 
@@ -977,6 +1056,10 @@ namespace Antmicro.Renode.Peripherals.Eac
         string gatePeriph;
         Bind gate;
         bool gateWarned, oneshotClearsEnable, addressInTx, stopClearsNack, readSetsNack;
+        Bind sysreset, resetCause;
+        bool[] lineLevel;
+        bool sysresetKeyed, causePending, porDone;
+        uint sysresetKey;
         int regShift;
         byte nsIer, nsLcr, nsMcr, nsScr, nsDll, nsDlm, nsFcr;
         bool nsThrePend;

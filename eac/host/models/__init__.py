@@ -26,6 +26,7 @@ A project can also name its own class: host_model: "board_models:MyIp"
 from __future__ import annotations
 
 import importlib
+import os
 import threading
 
 REGISTRY = {}
@@ -161,14 +162,26 @@ class HostContext:
         print(f"[eac] {periph} {rw} +0x{off:03x} ?? (unmodelled in host model)")
 
 
-def create(desc, ctx, project_dir=None):
+def create(desc, ctx, project_dir=None, chip_dir=None):
+    """host_model "module:Class" is imported from the firmware project directory, then the
+    chip's directory and its models/ and ip/ folders (a chip's models travel with the chip)."""
     name = desc["host_model"]
     if ":" in name:
         mod, cls = name.split(":", 1)
         import sys
-        if project_dir and project_dir not in sys.path:
-            sys.path.insert(0, project_dir)
-        klass = getattr(importlib.import_module(mod), cls)
+        dirs = [project_dir] + ([os.path.join(chip_dir, d) for d in ("", "models", "ip")] if chip_dir else [])
+        for d in reversed([os.path.normpath(d) for d in dirs if d and os.path.isdir(d)]):
+            if d not in sys.path:
+                sys.path.insert(0, d)
+        try:
+            klass = getattr(importlib.import_module(mod), cls)
+        except ModuleNotFoundError as e:
+            if e.name != mod:
+                raise
+            raise ModuleNotFoundError(
+                f"host_model {name!r} of {desc['name']}: no module {mod!r} in "
+                + ", ".join(d for d in dirs if d) + " (put " + mod + ".py next to chip.yaml or in its models/)",
+                name=mod) from None
     else:
         if name not in REGISTRY:
             importlib.import_module(".stm32", __name__)

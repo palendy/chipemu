@@ -52,6 +52,7 @@ typedef enum {
 
 #define CE_ACC_RO   (1u << 0)   /* whole register read-only        */
 #define CE_ACC_WO   (1u << 1)   /* whole register reads as zero    */
+#define CE_KEEP     (1u << 2)   /* only power-on reset clears it (survives a system reset) */
 
 typedef struct CEReg {
     const char *name;
@@ -125,6 +126,10 @@ typedef struct CEPeriphDesc {
     bool stop_clears_nack;  /* i2c: a STOP clears the nack role (bus-condition reset) */
     bool read_sets_nack;    /* i2c: after a read, nack = the send_nack bit the master sent */
     int reg_shift;          /* ns16550: register n at offset n << reg_shift */
+    CEBind sysreset;        /* writing this field (or the key) resets the chip */
+    bool sysreset_keyed;    /*   only a full write of sysreset_key counts       */
+    uint32_t sysreset_key;
+    CEBind reset_cause;     /* set after a reset that sysreset requested        */
 } CEPeriphDesc;
 
 #define TYPE_EAC_PERIPH "eac-periph"

@@ -13,10 +13,8 @@ import time
 
 from eac.host.devices import GPIOPort, I2CDevice, SPINorFlash
 
-# chip.yaml's I2C0 is `model: host` with host_model "rs3100_models:OcI2cMaster".
-# Importing it here makes the module available whatever directory eac is run from.
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rs3100_models  # noqa: E402,F401
+# chip.yaml's I2C0 is `model: host` with host_model "rs3100_models:OcI2cMaster";
+# eac loads it from the chip's models/ folder (../../models/rs3100_models.py).
 
 LED_D1, LED_D2, LED_D3, LED_D4 = 0, 1, 2, 3   # EVK.md GPIO0: GPIO0[0..3], high = on
 SW2_PIN = 4                                   # EVK.md GPIO0: GPIO0[4], pressed = low, 10 k pull-up

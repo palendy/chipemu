@@ -18,7 +18,7 @@ eac validate chip.yaml     # must end "OK: rs3100 - 6 peripherals, 0 errors, 3 w
 
 The 3 warnings are roles the RTL has no register for (`cs`, `set`, `clr`); each has an `assumptions` line.
 
-I2C0 is `model: host`: its behaviour is the Python class `OcI2cMaster` in `firmware/bringup/rs3100_models.py`, loaded through `devices.py`. Its trace lines show offsets, not names (`[eac] I2C0 W +0x010 <- 0x00000090 (host)`), and it prints `[eac] I2C0 !! ...` when firmware does something the RTL would punish.
+I2C0 is `model: host`: its behaviour is the Python class `OcI2cMaster` in `models/rs3100_models.py`, which eac loads from the chip's `models/` folder. Its trace lines show offsets, not names (`[eac] I2C0 W +0x010 <- 0x00000090 (host)`), and it prints `[eac] I2C0 !! ...` when firmware does something the RTL would punish.
 
 ## Launch
 

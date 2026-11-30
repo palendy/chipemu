@@ -43,7 +43,7 @@ proved it on the emulator.
 
 The built-in `i2c` model had no way to say "RXACK after a read is the ACK bit the master
 sent". The run did what `model-ip` says when roles cannot express a behaviour. It wrote a
-Python host model from the RTL (`firmware/bringup/rs3100_models.py`) and reached MATCH with it.
+Python host model from the RTL (`models/rs3100_models.py`) and reached MATCH with it.
 
 EAC v0.4 then added that behaviour to both runtimes:
 
@@ -76,3 +76,23 @@ eac test --record && eac cosim             # 11 x MATCH, about 10 minutes on Ica
 `examples/rtl/rs3100/rtl/`, and `rtl.files` points there. `decisions.tsv` is the run's
 decision log. `.claude/skills/emu-rs3100/` is the chip skill it generated. `firmware/bringup/evidence/`
 holds its logs, which were written in its own working directory.
+
+## Changed after the run (v0.5)
+
+These are EAC changes applied to the run's output, not the run's own work:
+
+- `firmware/bringup/Makefile` uses EAC's shared build rules, and `startup.c` has the Arm Compiler
+  branch (`__main`, `ARM_LIB_STACK`) with `rs3100.sct` next to `link.ld`. The same firmware builds with
+  `--toolchain gcc|armclang|armcc`. Built through the armclang stand-in (`scripts/ac6check`) it passes
+  11/11 on QEMU and Renode and 11/11 MATCH in `eac cosim`.
+- `chip.yaml` now states what the run had to leave as assumptions because the format could not say it:
+  `nvic_prio_bits: 3`, `mpu_regions: 0` (cm3_core.v:6), the peripheral window as a `kind: raz`
+  region (rs3100_periph.v:19), and SWRST as `system_reset` with its key, `RSTSTAT.SW` as the
+  reset cause and `RSTSTAT`/`SCRATCH` kept over a system reset (rs3100_sysctrl.v:49-77).
+- The I2C host model moved from `firmware/bringup/` to `models/`. EAC now loads `host_model`
+  modules from the chip's folder, so any firmware project for this chip finds it.
+
+```bash
+eac build --toolchain armclang --toolchain-path ../../../../../scripts/ac6check && eac test
+eac test --backend renode --record && eac cosim      # recording on Renode works too
+```

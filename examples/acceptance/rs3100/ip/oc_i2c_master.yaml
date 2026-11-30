@@ -1,6 +1,6 @@
 ip_name: OC_I2C_MASTER
 doc: "rtl/ip/i2c/rtl/verilog (OpenCores i2c master with slave mode: i2c_master_top.v rev 1.12, i2c_master_byte_ctrl.v, i2c_master_bit_ctrl.v). 8-bit registers at a 4-byte stride: rtl/rs3100_periph.v:11-13,121 .wb_adr_i(wb_adr[4:2]), data on bits [7:0] (:88,121)"
-# Behaviour: a Python model on the PC, firmware/bringup/rs3100_models.py (class OcI2cMaster),
+# Behaviour: a Python model on the PC, models/rs3100_models.py (class OcI2cMaster),
 # written from the RTL cited there. The built-in `i2c` model with address_in_tx and
 # stop_clears_nack was tried first and left one `eac cosim` difference (SR.RXACK after a
 # read command, i2c_master_byte_ctrl.v:484); it also cannot gate CR on CTR.EN

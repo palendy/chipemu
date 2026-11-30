@@ -6,7 +6,11 @@ _start:
     and     x0, x0, #0xff
     cbnz    x0, park                 /* secondary cores wait            */
 
-    ldr     x0, =__stack_top
+#if defined(__ARMCC_VERSION)
+    ldr     x0, =Image$$ARM_LIB_STACK$$ZI$$Limit   /* armlink: top of ARM_LIB_STACK */
+#else
+    ldr     x0, =__stack_top                       /* GNU ld: link.ld */
+#endif
     mov     sp, x0
     ldr     x0, =vectors
     msr     vbar_el3, x0

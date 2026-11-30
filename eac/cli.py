@@ -2,6 +2,7 @@
 
   eac validate  <chip.yaml>                 check the description
   eac gen       <chip.yaml> [-o DIR]        emulator spec, C header, Renode files, report
+  eac new-fw    <chip.yaml> [-o DIR]        firmware project for the chip (gcc/armclang/armcc)
   eac build     [-p eac.yaml]           build firmware with the configured toolchain
   eac flash     [-p ...] [FW]               'download' firmware into the emulated flash
   eac run       [-p ...] [FW]               boot it; console on this terminal
@@ -21,6 +22,7 @@ import glob
 import importlib.util
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -151,12 +153,37 @@ def cmd_gen(a):
     return 0
 
 
+TOOLCHAIN_MK = os.path.join(HERE, "data", "toolchain.mk")
+
 TOOLCHAINS = {
     # name: (C compiler, how the Makefile is told)
     "gcc": "arm-none-eabi-gcc / aarch64-none-elf-gcc (or aarch64-linux-gnu-gcc)",
     "armclang": "Arm Compiler 6 (armclang + armlink, scatter file)",
     "armcc": "Arm Compiler 5 (armcc + armlink, Cortex-M/AArch32 only)",
 }
+
+
+def cmd_new_fw(a):
+    from . import scaffold
+    chip = spec.load(a.chip)
+    emu, rep = spec.normalise(chip)
+    if not rep.ok():
+        for e in rep.errors:
+            print(f"ERROR   {e}", file=sys.stderr)
+        return 1
+    written, kept, info = scaffold.write(emu, a.chip, a.out)
+    if a.toolchain and "eac.yaml" in written:
+        y = os.path.join(a.out, "eac.yaml")
+        txt = open(y, encoding="utf-8").read().replace("toolchain: gcc ", f"toolchain: {a.toolchain} ", 1)
+        open(y, "w", encoding="utf-8").write(txt)
+    print(f"{emu['name']} firmware project in {a.out} ({info['arch']}, code in {info['flash']}, "
+          f"data+stack in {info['ram']}, console {info['uart'] or 'none'})")
+    for f in written:
+        print(f"  new   {f}")
+    for f in kept:
+        print(f"  kept  {f} (exists)")
+    print(f"next: cd {a.out} && eac build && eac test")
+    return 0
 
 
 def cmd_build(a):
@@ -171,14 +198,34 @@ def cmd_build(a):
         print(f"unknown toolchain {tc}; choose {', '.join(TOOLCHAINS)}", file=sys.stderr)
         return 2
     tpath = a.toolchain_path or os.environ.get("EAC_TOOLCHAIN_PATH") or pr.p("toolchain_path") or ""
+    need = {"armclang": ["armclang", "armlink"], "armcc": ["armcc", "armlink"]}.get(tc, [])
+    if emu["cpu"]["family"] == "m" and tc == "gcc":
+        need = ["arm-none-eabi-gcc"]
+    missing = [t for t in need if not shutil.which(t, path=tpath or None)]
+    if missing:
+        where = f"in {tpath}" if tpath else "on PATH"
+        print(f"error: {', '.join(missing)} not found {where}. Set toolchain_path in eac.yaml, "
+              f"--toolchain-path or EAC_TOOLCHAIN_PATH to the compiler's bin directory "
+              f"(`eac doctor` lists what it finds).", file=sys.stderr)
+        return 2
     cmd = shlex.split(pr.cfg.get("build", "make")) + [
         f"TOOLCHAIN={tc}", f"TOOLCHAIN_PATH={tpath}", f"CHIP_INC={out}",
-        f"CHIP={emu['name']}"]
+        f"CHIP={emu['name']}", "EAC_MK=" + TOOLCHAIN_MK.replace(os.sep, "/")]
     print("$ " + " ".join(cmd))
     r = subprocess.run(cmd, cwd=pr.dir)
-    if r.returncode == 0:
-        print(f"firmware: {pr.p('firmware')}")
-    return r.returncode
+    if r.returncode:
+        return r.returncode
+    fw = pr.p("firmware")
+    built_by = image.producer(fw) if fw and os.path.exists(fw) else None
+    if built_by and built_by != tc and not (built_by == "armclang" and tc == "armcc"):
+        print(f"error: asked for --toolchain {tc}, but {os.path.relpath(fw, pr.dir)} was built by "
+              f"{built_by} (its .comment section says so).\n"
+              f"  The build command ignores TOOLCHAIN, or it reused old objects. Make the Makefile "
+              f"include $(EAC_MK) (eac's shared rules: GCC, armclang and armcc from one Makefile), "
+              f"or run `eac new-fw` for a template.", file=sys.stderr)
+        return 3
+    print(f"firmware: {fw}" + (f" (built by {built_by})" if built_by else ""))
+    return 0
 
 
 def _fw_and_chip(a):
@@ -250,9 +297,6 @@ def cmd_test(a):
         return 2
     rec_dir = None
     if a.record:
-        if os.environ.get("EAC_BACKEND", "qemu") != "qemu":
-            print("--record needs the QEMU backend", file=sys.stderr)
-            return 2
         rec_dir = os.path.join(pr.build_dir, "cosim", "traces")
         os.makedirs(rec_dir, exist_ok=True)
         for old in glob.glob(os.path.join(rec_dir, "*.jsonl")):
@@ -451,6 +495,13 @@ def main(argv=None):
     s.add_argument("chip")
     s.add_argument("-o", "--out")
     s.set_defaults(fn=cmd_gen)
+
+    s = sub.add_parser("new-fw", help="new firmware project for a chip (Makefile, link.ld + "
+                       "scatter, startup, UART hello, first test)")
+    s.add_argument("chip")
+    s.add_argument("-o", "--out", default="firmware")
+    s.add_argument("--toolchain", choices=list(TOOLCHAINS))
+    s.set_defaults(fn=cmd_new_fw)
 
     s = sub.add_parser("build")
     s.add_argument("-p", "--project")

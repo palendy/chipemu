@@ -1,6 +1,6 @@
 {
   "name": "eac",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Emulate Any Chip (EAC): turn Arm Cortex-M/Cortex-A chip RTL, design docs or IP-XACT into a PC emulator; build, download, run, test and debug firmware on it before silicon, and check the emulator against the RTL (cosim).",
   "author": {
     "name": "jh"

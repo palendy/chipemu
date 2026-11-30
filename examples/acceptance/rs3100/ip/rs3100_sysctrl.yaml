@@ -49,9 +49,12 @@ registers:
     doc: "rs3100_sysctrl.v:62-63 write; :102 read; :51 cleared by por_n only"
 mirrors:
   "CLKRDY[4:0]": "CLKEN[4:0]"     # rs3100_sysctrl.v:80-87 rdy_q follows clken_q
+system_reset: SWRST                # rs3100_sysctrl.v:64,77: a write of the key requests a system reset
+system_reset_key: 0x5A5A0001       #   (rs3100_top.v:37 sysreq_sw restarts rst_sh)
+reset_cause: RSTSTAT.SW            # rs3100_sysctrl.v:56-57 sw_pending && !rst_n sets rststat[2]
+keep_on_reset: [RSTSTAT, SCRATCH]  # rs3100_sysctrl.v:49-52: cleared by por_n only, not by rst_n
 assumptions:
   - "CLKRDY follows CLKEN at once in the emulator. In the RTL it takes RDY_DELAY = 16 clocks (rs3100_sysctrl.v:13,80-87), and until then the block reads 0 and drops writes (rs3100_periph.v:65-70). Firmware must poll CLKRDY after writing CLKEN; firmware that does not will pass on the emulator and fail on silicon. `eac cosim` shows it as a DIFF"
-  - "SWRST is a plain write-only register in the emulator: writing the key 0x5A5A0001 does not reset the emulated chip and never sets RSTSTAT.SW (RTL: rs3100_sysctrl.v:56-57,64,77; rs3100_top.v:37). Bring-up firmware does not use SWRST"
-  - "RSTSTAT and SCRATCH are reset by por_n only (rs3100_sysctrl.v:49-52); the emulator has one reset, which equals power-on"
+  - "A SWRST system reset restarts the core at once in the emulator; the RTL holds rst_n low for 4 clocks first (rs3100_top.v:34-39). SYSRESETREQ also resets without setting a cause bit, as in the RTL"
   - "The block decodes only wb_adr[4:2] (rs3100_sysctrl.v:97), so the six registers repeat every 0x20 bytes through the 4 KB block and 0x18/0x1C read 0. The emulator has no aliases: offsets from 0x18 up are logged as unmodelled"
   - "Byte and halfword writes act on the whole 32-bit register in the RTL (no wb_sel port, rs3100_sysctrl.v:20-25); the emulator merges by byte lane. Use 32-bit accesses"

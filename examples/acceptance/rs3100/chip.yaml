@@ -21,11 +21,16 @@ cpu:
   reset_vector: 0x0         # rtl/arm/cm3_core.v:8 "SP and PC read from the vector table at address 0x0000_0000"
   nvic_irqs: 32             # rtl/rs3100_top.v:48 NUM_IRQ(32); rtl/arm/cm3_core.v:6
   bitband: true             # rtl/arm/cm3_core.v:7 "bit-banding present"
-  assumed: "The core is a black box (rtl/arm/cm3_core.v). 3 priority bits and no MPU (cm3_core.v:6) are not settable in this format: the emulator's cortex-m3 has 8 priority bits and an MPU. SysTick runs from HCLK (cm3_core.v:7); the emulator's SysTick rate is not checked. Bring-up firmware uses neither priorities, MPU nor SysTick"
+  nvic_prio_bits: 3         # rtl/arm/cm3_core.v:6 "3 priority bits"
+  mpu_regions: 0            # rtl/arm/cm3_core.v:6 "no MPU"
+  assumed: "The core is a black box (rtl/arm/cm3_core.v). SysTick runs from HCLK (cm3_core.v:7); the emulator's SysTick rate is not checked. Bring-up firmware uses no SysTick"
 
 memory:
   - {name: FLASH, kind: flash, base: 0x00000000, size: 256K}   # rtl/rs3100_top.v:7,57 haddr[31:18]==0; :108-111 read-only on the bus
   - {name: SRAM,  kind: ram,   base: 0x20000000, size: 64K}    # rtl/rs3100_top.v:8,58 haddr[31:16]==0x2000; :121 16384 words
+  # rtl/rs3100_periph.v:19,70,77-79,91: unmapped offsets in the peripheral window read 0 and
+  # ignore writes, no bus error. Blocks 0-5 below are mapped over it.
+  - {name: PERIPH_WIN, kind: raz, base: 0x40000000, size: 64K} # rtl/rs3100_top.v:59 haddr[31:16]==0x4000
 
 peripherals:
   # base: rtl/rs3100_top.v:59 (window 0x4000_0000, haddr[31:16]==0x4000) + rtl/rs3100_periph.v:57,64-69
@@ -40,7 +45,8 @@ peripherals:
     base: 0x40000000        # rtl/rs3100_periph.v:64 blk == 0
     size: 0x1000
     # no irq: rtl/rs3100_periph.v:95-99 has no interrupt output. Never gated (:64).
-    assumed: "The rest of the peripheral window, 0x4000_6000-0x4000_FFFF (blk 6-15), reads 0 and ignores writes without a bus error in the RTL (rs3100_periph.v:19,70,77-79,91). The emulator has nothing mapped there, so an access faults instead. Outside FLASH, SRAM and this window both the RTL (rs3100_top.v:59,68) and the emulator fault"
+    # The rest of the window (blk 6-15) is PERIPH_WIN above: reads 0, writes ignored, as in the RTL.
+    # Outside FLASH, SRAM and this window both the RTL (rs3100_top.v:59,68) and the emulator fault.
 
   - name: TIMER0
     ip: ip/rs3100_timer.yaml

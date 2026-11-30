@@ -205,6 +205,20 @@ static CEPeriphDesc *desc_from_json(QDict *p)
     d->stop_clears_nack = jb(p, "stop_clears_nack", false);
     d->read_sets_nack = jb(p, "read_sets_nack", false);
     d->reg_shift = ju(p, "reg_shift", 0);
+    if (qdict_haskey(p, "sysreset")) {
+        uint64_t v[3] = { 0 };
+        int n = num_list(qdict_get_qlist(p, "sysreset"), v, 3);
+        d->sysreset.reg1 = v[0];
+        d->sysreset.mask = v[1];
+        d->sysreset_keyed = n >= 3;
+        d->sysreset_key = v[2];
+    }
+    if (qdict_haskey(p, "reset_cause")) {
+        uint64_t v[2] = { 0 };
+        num_list(qdict_get_qlist(p, "reset_cause"), v, 2);
+        d->reset_cause.reg1 = v[0];
+        d->reset_cause.mask = v[1];
+    }
 
     d->nregs = regs ? qlist_size(regs) : 0;
     rt = g_new0(CEReg, MAX(d->nregs, 1));
@@ -256,6 +270,26 @@ static CEPeriphDesc *desc_from_json(QDict *p)
 
 /* ---- machine init ---------------------------------------------------- */
 
+/* memory kind "raz": an address window where the bus answers without a device:
+ * reads return 0, writes are ignored, no bus error (e.g. an interconnect's default
+ * slave). Mapped below everything else, so memories and peripherals inside win. */
+static uint64_t raz_read(void *opaque, hwaddr addr, unsigned size)
+{
+    return 0;
+}
+
+static void raz_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
+{
+}
+
+static const MemoryRegionOps raz_ops = {
+    .read = raz_read,
+    .write = raz_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 1, .max_access_size = 8 },
+    .impl = { .min_access_size = 1, .max_access_size = 8 },
+};
+
 static void add_memory(MemoryRegion *sysmem, QDict *chip, const char *chip_name,
                        EacMachineState *cms)
 {
@@ -284,6 +318,11 @@ static void add_memory(MemoryRegion *sysmem, QDict *chip, const char *chip_name,
             }
             memory_region_init_alias(mr, NULL, nm, target, 0, size);
             memory_region_add_subregion(sysmem, base, mr);
+            continue;
+        }
+        if (!strcmp(kind, "raz")) {
+            memory_region_init_io(mr, NULL, &raz_ops, NULL, nm, size);
+            memory_region_add_subregion_overlap(sysmem, base, mr, -1000);
             continue;
         }
         g_hash_table_insert(byname, (gpointer)js(m, "name", "mem"), mr);
@@ -395,7 +434,17 @@ static void init_m(EacMachineState *cms, QDict *chip, QDict *cpu)
     qdev_connect_clock_in(armv7m, "refclk", refclk);
     object_property_set_link(OBJECT(armv7m), "memory", OBJECT(sysmem),
                              &error_abort);
+    if (qdict_haskey(cpu, "mpu_regions")) {
+        /* cpu.mpu_regions: 0 = no MPU (MPU_TYPE reads 0), else 8 or 16 regions */
+        qdev_prop_set_uint32(armv7m, "mpu-ns-regions", ju(cpu, "mpu_regions", 8));
+        qdev_prop_set_uint32(armv7m, "mpu-s-regions", ju(cpu, "mpu_regions", 8));
+    }
     sysbus_realize_and_unref(SYS_BUS_DEVICE(armv7m), &error_fatal);
+    if (qdict_haskey(cpu, "nvic_prio_bits")) {
+        /* cpu.nvic_prio_bits: implemented priority bits (NVIC_IPR/SHPR keep only the
+         * top N bits). QEMU 8.2 has no property for it; the NVIC reads it at use. */
+        ARMV7M(armv7m)->nvic.num_prio_bits = ju(cpu, "nvic_prio_bits", 8);
+    }
 
     add_peripherals(chip, nvic_lookup, armv7m);
 

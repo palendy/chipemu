@@ -15,6 +15,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "qemu/osdep.h"
+#include "sysemu/runstate.h"
 #include "qemu/log.h"
 #include "qemu/error-report.h"
 #include "qemu/module.h"
@@ -44,6 +45,8 @@ struct CEPeriphState {
 
     const CEPeriphDesc *d;
     uint32_t *regs;
+    bool por_done;              /* first reset was power-on; later ones keep CE_KEEP regs */
+    bool cause_pending;         /* this block requested the system reset in progress */
 
     /* uart */
     uint8_t rxfifo[CE_RXFIFO];
@@ -942,6 +945,15 @@ static void ce_write_inner(CEPeriphState *s, hwaddr off, uint64_t val64,
             s->regs[c->dst.reg1 - 1] &= ~c->dst.mask;
         }
     }
+    if (s->d->sysreset.reg1 - 1 == idx &&
+        (s->d->sysreset_keyed ? (bm == 0xffffffffu && val == s->d->sysreset_key)
+                              : (val & bm & s->d->sysreset.mask) != 0)) {
+        if (tracing()) {
+            fprintf(stderr, "[eac] %s %s: system reset requested\n", s->d->name, r->name);
+        }
+        s->cause_pending = s->d->reset_cause.reg1 != 0;
+        qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+    }
 
     switch (s->d->model) {
     case CE_UART:
@@ -1062,8 +1074,15 @@ static void ce_reset(DeviceState *dev)
     CEPeriphState *s = EAC_PERIPH(dev);
 
     for (int i = 0; i < s->d->nregs; i++) {
-        s->regs[i] = s->d->regs[i].reset;
+        if (!(s->por_done && (s->d->regs[i].flags & CE_KEEP))) {
+            s->regs[i] = s->d->regs[i].reset;
+        }
     }
+    if (s->cause_pending) {
+        s->regs[s->d->reset_cause.reg1 - 1] |= s->d->reset_cause.mask;
+        s->cause_pending = false;
+    }
+    s->por_done = true;
     s->rx_head = s->rx_count = 0;
     if (s->timer) {
         ptimer_transaction_begin(s->timer);

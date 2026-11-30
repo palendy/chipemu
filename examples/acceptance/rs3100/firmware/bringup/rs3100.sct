@@ -1,0 +1,12 @@
+; RS3100 scatter file for armlink (Arm Compiler 5/6). Same map as link.ld:
+; rtl/rs3100_top.v:7-8: FLASH 256 KB @ 0x0000_0000 (vector table at 0x0), SRAM 64 KB @ 0x2000_0000.
+LR_FLASH 0x00000000 0x00040000 {
+  ER_FLASH 0x00000000 0x00040000 {
+    *(.vectors, +FIRST)
+    *(+RO)
+  }
+  RW_SRAM 0x20000000 0x0000F000 {
+    *(+RW +ZI)
+  }
+  ARM_LIB_STACK 0x20010000 EMPTY -0x1000 { }   ; 4 KB stack at the top of SRAM
+}

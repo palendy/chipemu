@@ -222,6 +222,29 @@ def normalise(chip: dict) -> tuple[dict, Report]:
                 rep.errors.append("cpu.bitband: only Cortex-M3/M4 have the bit-band regions")
             if ocpu["count"] != 1:
                 rep.errors.append("Cortex-M: only one core per chip is supported")
+            # NVIC priority bits and MPU: chip.yaml, else the SVD <cpu>, else the core's maximum
+            svd_cpu = (chip.get("_svd") or {}).get("cpu") or {}
+            v6m = core in ("cortex-m0",)
+            pb = cpu.get("nvic_prio_bits", svd_cpu.get("nvic_prio_bits") or None)
+            if pb is None:
+                pb = 2 if v6m else 8
+                rep.assumptions.append({"where": "cpu.nvic_prio_bits",
+                                        "note": f"not given; using {pb} (the core's maximum). "
+                                                "Most chips implement 3 or 4: set it from the TRM/RTL"})
+            pb = int(pb)
+            if not (2 <= pb <= 8) or (v6m and pb != 2):
+                rep.errors.append(f"cpu.nvic_prio_bits {pb}: must be 2..8 (Cortex-M0: 2)")
+            ocpu["nvic_prio_bits"] = pb
+            mpu = cpu.get("mpu", svd_cpu.get("mpu") if "mpu" in svd_cpu else None)
+            if "mpu_regions" in cpu:
+                ocpu["mpu_regions"] = int(cpu["mpu_regions"])
+            elif mpu is False:
+                ocpu["mpu_regions"] = 0
+            elif isinstance(mpu, int) and not isinstance(mpu, bool):
+                ocpu["mpu_regions"] = mpu
+            if ocpu.get("mpu_regions") not in (None, 0, 8, 16) or (v6m and ocpu.get("mpu_regions")):
+                rep.errors.append(f"cpu.mpu_regions {ocpu['mpu_regions']}: use 0 (no MPU), 8 or 16"
+                                  + (" (Cortex-M0 has none)" if v6m else ""))
         else:
             gic = cpu.get("gic") or {}
             if not gic:
@@ -243,8 +266,8 @@ def normalise(chip: dict) -> tuple[dict, Report]:
         mems = []
         for i, m in enumerate(chip.get("memory") or []):
             kind = m.get("kind", "ram")
-            if kind not in ("ram", "rom", "flash", "alias"):
-                rep.errors.append(f"memory[{i}] {m.get('name')}: kind must be ram/rom/flash/alias")
+            if kind not in ("ram", "rom", "flash", "alias", "raz"):
+                rep.errors.append(f"memory[{i}] {m.get('name')}: kind must be ram/rom/flash/alias/raz")
             om = {"name": m.get("name", f"MEM{i}"), "kind": kind,
                   "base": parse_int(m["base"], f"memory {m.get('name')}.base")}
             if kind == "alias":
@@ -526,6 +549,27 @@ def _normalise_periph(p, family, cpu, rep):
         clears.append([si + 1, sm, di + 1, dm, int(any_write)])
     if clears:
         op["clears"] = clears
+    # chip-level software reset from a register write, and what survives a system reset
+    if p.get("system_reset"):
+        ref = str(p["system_reset"])
+        try:
+            si, sm = _resolve_ref(ref, regs_by_name, f"{where} system_reset")
+            entry = [si + 1, sm]
+            if p.get("system_reset_key") is not None:
+                entry.append(parse_int(p["system_reset_key"], f"{where}.system_reset_key"))
+            op["sysreset"] = entry
+            if p.get("reset_cause"):
+                ci, cm = _resolve_ref(p["reset_cause"], regs_by_name, f"{where} reset_cause")
+                op["reset_cause"] = [ci + 1, cm]
+        except SpecError as e:
+            rep.errors.append(str(e))
+    elif p.get("reset_cause") or p.get("system_reset_key") is not None:
+        rep.errors.append(f"{where}: reset_cause / system_reset_key need system_reset")
+    for name in p.get("keep_on_reset") or []:
+        if name not in regs_by_name:
+            rep.errors.append(f"{where}: keep_on_reset: no register {name}")
+            continue
+        regs_out[regs_by_name[name][0]]["flags"] |= 4   # CE_KEEP: power-on reset only
     srcs = []
     for pair in p.get("irq_sources") or []:
         try:
@@ -628,7 +672,8 @@ def ns16550_registers(shift):
 
 
 def _check_overlaps(mems, periphs, cpu, rep):
-    spans = [(m["base"], m["base"] + m["size"], f"memory {m['name']}") for m in mems]
+    # raz windows are background: memories and peripherals inside them take precedence
+    spans = [(m["base"], m["base"] + m["size"], f"memory {m['name']}") for m in mems if m["kind"] != "raz"]
     spans += [(p["base"], p["base"] + p["size"], f"peripheral {p['name']}") for p in periphs]
     if cpu["family"] == "a":
         g = cpu["gic"]

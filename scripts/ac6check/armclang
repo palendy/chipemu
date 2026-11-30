@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stand-in for armclang (compile only): upstream clang with the macro armclang defines,
+# so sources and startup code take their Arm Compiler 6 branch. Not Arm Compiler.
+# armclang's documented AArch64 triple is aarch64-arm-none-eabi; upstream clang
+# calls it aarch64-none-elf, so translate it to keep the output quiet.
+for a in "$@"; do
+  case "$a" in
+    --version|--vsn) echo "ac6check armclang stand-in (upstream clang, not Arm Compiler)"; exec clang --version ;;
+  esac
+done
+args=""
+for a in "$@"; do
+  [ "$a" = "--target=aarch64-arm-none-eabi" ] && a="--target=aarch64-none-elf"
+  args="$args '$(printf %s "$a" | sed "s/'/'\\\\''/g")'"
+done
+eval exec clang -D__ARMCC_VERSION=6220000 $args
