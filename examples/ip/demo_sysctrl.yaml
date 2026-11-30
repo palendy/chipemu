@@ -1,0 +1,17 @@
+ip_name: DEMO_SYSCTRL
+model: generic
+size: 0x100
+registers:
+  - {name: CHIPID,   offset: 0x00, access: ro, doc: "chip id, set per chip"}
+  - {name: REVID,    offset: 0x04, access: ro, reset: 0x00010000}
+  - name: CLKEN
+    offset: 0x08
+    fields:
+      - {name: UART0, bits: 0}
+      - {name: TIMER0, bits: 1}
+      - {name: GPIO0, bits: 2}
+      - {name: I2C0, bits: 3}
+      - {name: SPI0, bits: 4}
+      - {name: MMC0, bits: 5}
+  - {name: BOOTMODE, offset: 0x0C, access: ro, reset: 0x1, doc: "1 = boot from internal flash"}
+  - {name: SCRATCH,  offset: 0x10}

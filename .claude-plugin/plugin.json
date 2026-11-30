@@ -1,0 +1,7 @@
+{
+  "name": "chipemu",
+  "version": "0.1.0",
+  "description": "Turn Arm Cortex-M/Cortex-A chip design docs, IP-XACT or RTL into a PC emulator, then build, download, run, test and debug firmware on it before silicon.",
+  "author": { "name": "jh" },
+  "keywords": ["firmware", "emulator", "qemu", "pre-silicon", "cortex-m", "cortex-a"]
+}

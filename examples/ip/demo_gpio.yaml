@@ -1,0 +1,16 @@
+ip_name: DEMO_GPIO
+doc: "DEMO_GPIO v1.0 IP spec"
+model: gpio
+size: 0x100
+registers:
+  - {name: DATAOUT, offset: 0x00, fields: [{name: OUT, bits: "15:0"}]}
+  - {name: DATAIN,  offset: 0x04, access: ro, fields: [{name: IN, bits: "15:0", access: ro}]}
+  - {name: DIR,     offset: 0x08, fields: [{name: DIR, bits: "15:0", doc: "1 = output"}]}
+  - {name: SET,     offset: 0x0C, access: wo, fields: [{name: SET, bits: "15:0", access: trigger}]}
+  - {name: CLR,     offset: 0x10, access: wo, fields: [{name: CLR, bits: "15:0", access: trigger}]}
+roles:
+  out: DATAOUT.OUT
+  in:  DATAIN.IN
+  dir: DIR.DIR
+  set: SET.SET
+  clr: CLR.CLR

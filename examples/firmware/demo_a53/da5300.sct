@@ -1,0 +1,11 @@
+; DA5300 scatter file for armlink (Arm Compiler 6, AArch64)
+LR_NOR 0x00000000 0x01000000 {
+  ER_NOR 0x00000000 0x01000000 {
+    *(.text.boot, +FIRST)
+    *(+RO)
+  }
+  RW_SRAM 0x04000000 0x0003C000 {
+    *(+RW +ZI)
+  }
+  ARM_LIB_STACK 0x04040000 EMPTY -0x4000 { }
+}

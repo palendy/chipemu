@@ -1,0 +1,34 @@
+# chipemu chip description for DM4100 (examples/chips/demo_m4/design-doc.md)
+# Anything not stated in the design document is marked `assumed:` and shows
+# up in build/<chip>/model-report.md for review.
+chip:
+  name: demo_m4
+  title: DM4100 sensor-hub MCU
+  docs: [design-doc.md]
+
+cpu:
+  core: cortex-m4
+  clock_hz: 48_000_000
+  nvic_irqs: 32
+  reset_vector: 0x0
+  assumed: "FPU presence is TBD in the design doc; the cortex-m4 model includes the FPU"
+
+memory:
+  - {name: FLASH, kind: flash, base: 0x00000000, size: 256K}
+  - {name: SRAM,  kind: ram,   base: 0x20000000, size: 64K}
+
+peripherals:
+  - {name: SYSCTRL, ip: ../../ip/demo_sysctrl.yaml, base: 0x40000000, size: 0x1000,
+     overrides: {CHIPID: {reset: 0x4D410001}}}
+  - {name: UART0,  ip: ../../ip/demo_uart.yaml,  base: 0x40001000, size: 0x1000, irq: 0}
+  - name: TIMER0
+    ip: ../../ip/demo_timer.yaml
+    base: 0x40002000
+    size: 0x1000
+    irq: 1
+    clock_hz: 48_000_000
+    assumed: "design doc section 4 leaves the PCLK divider open; PCLK = HCLK (48 MHz) assumed"
+  - {name: GPIO0,  ip: ../../ip/demo_gpio.yaml,  base: 0x40003000, size: 0x1000}
+  - {name: I2C0,   ip: ../../ip/demo_i2c.yaml,   base: 0x40004000, size: 0x1000, irq: 3}
+  - {name: SPI0,   ip: ../../ip/demo_spi.yaml,   base: 0x40005000, size: 0x1000, irq: 4}
+  - {name: MMC0,   ip: ../../ip/demo_mmc.yaml,   base: 0x40006000, size: 0x1000, irq: 5}

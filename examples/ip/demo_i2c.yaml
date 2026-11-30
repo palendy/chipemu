@@ -1,0 +1,44 @@
+ip_name: DEMO_I2C
+doc: "DEMO_I2C master v1.1 IP spec, section 4"
+model: i2c
+size: 0x100
+registers:
+  - {name: ADDR, offset: 0x00, fields: [{name: SADDR, bits: "6:0", doc: "7-bit target address"}]}
+  - {name: DATA, offset: 0x04, fields: [{name: DATA, bits: "7:0", doc: "write: next TX byte, read: last RX byte"}]}
+  - name: CMD
+    offset: 0x08
+    access: wo
+    fields:
+      - {name: START, bits: 0, access: trigger, doc: "send (repeated) START + address"}
+      - {name: STOP,  bits: 1, access: trigger}
+      - {name: WR,    bits: 2, access: trigger, doc: "transmit DATA"}
+      - {name: RD,    bits: 3, access: trigger, doc: "receive one byte into DATA"}
+      - {name: DIR,   bits: 4, access: wo, doc: "R/W bit sent with START (1 = read)"}
+      - {name: NAK,   bits: 5, access: wo, doc: "send NACK after this RD (last byte)"}
+  - name: STAT
+    offset: 0x0C
+    fields:
+      - {name: BUSY, bits: 0, access: ro}
+      - {name: NACK, bits: 1, access: ro, doc: "target did not acknowledge"}
+      - {name: DONE, bits: 2, access: w1c, doc: "command finished"}
+  - name: CTRL
+    offset: 0x10
+    fields:
+      - {name: EN, bits: 0}
+      - {name: IE, bits: 1, doc: "interrupt on DONE"}
+  - {name: CLKDIV, offset: 0x14, reset: 0x7C, doc: "SCL divider; no effect in emulation"}
+roles:
+  addr:     ADDR.SADDR
+  tx_data:  DATA.DATA
+  rx_data:  DATA.DATA
+  start:    CMD.START
+  stop:     CMD.STOP
+  write:    CMD.WR
+  read:     CMD.RD
+  read_dir: CMD.DIR
+  busy:     STAT.BUSY
+  nack:     STAT.NACK
+  done:     STAT.DONE
+  irq_en:   CTRL.IE
+assumptions:
+  - "transfers complete instantly; BUSY always reads 0"

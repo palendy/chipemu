@@ -1,0 +1,37 @@
+ip_name: DEMO_UART
+doc: "DEMO_UART v1.2 IP spec, section 3 (register map)"
+model: uart
+size: 0x100
+registers:
+  - name: DATA
+    offset: 0x00
+    access: rw
+    fields:
+      - {name: DATA, bits: "7:0", doc: "write: transmit byte, read: oldest received byte"}
+  - name: STAT
+    offset: 0x04
+    access: ro
+    reset: 0x1
+    fields:
+      - {name: TXE,  bits: 0, access: ro, doc: "TX holding register empty"}
+      - {name: RXNE, bits: 1, access: ro, doc: "RX data available"}
+  - name: CTRL
+    offset: 0x08
+    fields:
+      - {name: EN,   bits: 0}
+      - {name: RXIE, bits: 1, doc: "interrupt when RXNE=1"}
+      - {name: TXIE, bits: 2, doc: "interrupt when TXE=1"}
+  - name: BAUD
+    offset: 0x0C
+    reset: 0x1A1
+    fields:
+      - {name: DIV, bits: "15:0", doc: "baud = PCLK / (16 * DIV); no effect in emulation"}
+roles:
+  tx_data:   DATA.DATA
+  rx_data:   DATA.DATA
+  tx_ready:  STAT.TXE
+  rx_valid:  STAT.RXNE
+  rx_irq_en: CTRL.RXIE
+  tx_irq_en: CTRL.TXIE
+assumptions:
+  - "TX completes instantly (no baud-rate timing); STAT.TXE always reads 1"

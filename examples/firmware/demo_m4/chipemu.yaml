@@ -1,0 +1,8 @@
+# chipemu project file for the DM4100 firmware
+chip: ../../chips/demo_m4/chip.yaml
+toolchain: gcc            # gcc | armclang | armcc  (or --toolchain / CHIPEMU_TOOLCHAIN)
+toolchain_path: ""        # e.g. C:/Keil_v5/ARM/ARMCLANG/bin if not on PATH
+build: make
+firmware: build/fw.elf
+devices: devices.py       # what hangs off the chip's buses on the virtual board
+tests: tests/test_*.py

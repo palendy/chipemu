@@ -1,0 +1,24 @@
+ip_name: DEMO_TIMER
+doc: "DEMO_TIMER v2.0 IP spec, section 2"
+model: timer
+size: 0x100
+registers:
+  - name: CTRL
+    offset: 0x00
+    fields:
+      - {name: EN,       bits: 0}
+      - {name: IE,       bits: 1}
+      - {name: PERIODIC, bits: 2, doc: "1: reload from LOAD at zero, 0: one-shot"}
+  - {name: LOAD,  offset: 0x04, access: rw}
+  - {name: VALUE, offset: 0x08, access: ro, doc: "current count (counts down)"}
+  - name: INTSTAT
+    offset: 0x0C
+    fields:
+      - {name: IF, bits: 0, access: w1c, doc: "set when VALUE reaches 0, write 1 to clear"}
+roles:
+  enable:   CTRL.EN
+  irq_en:   CTRL.IE
+  periodic: CTRL.PERIODIC
+  load:     LOAD
+  count:    VALUE
+  irq_flag: INTSTAT.IF

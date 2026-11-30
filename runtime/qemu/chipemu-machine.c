@@ -1,0 +1,442 @@
+/*
+ * chipemu generic machine: builds a Cortex-M or Cortex-A SoC at runtime
+ * from a chip description produced by `chipemu gen` (chip.emu.json).
+ *
+ *   qemu-system-aarch64 -M chipemu,spec=build/demo_m4/chip.emu.json ...
+ *
+ * QEMU is built once; new chips need only a new spec file.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include "qemu/osdep.h"
+#include "qemu/error-report.h"
+#include "qapi/error.h"
+#include "qapi/qmp/qdict.h"
+#include "qapi/qmp/qjson.h"
+#include "qapi/qmp/qlist.h"
+#include "qapi/qmp/qnum.h"
+#include "qapi/qmp/qobject.h"
+#include "qapi/qmp/qstring.h"
+#include "hw/boards.h"
+#include "hw/arm/boot.h"
+#include "hw/arm/armv7m.h"
+#include "hw/char/pl011.h"
+#include "hw/intc/arm_gic.h"
+#include "hw/qdev-clock.h"
+#include "hw/qdev-properties.h"
+#include "hw/sysbus.h"
+#include "hw/loader.h"
+#include "exec/address-spaces.h"
+#include "sysemu/sysemu.h"
+#include "target/arm/cpu.h"
+#include "chipemu.h"
+
+const char *const chipemu_role_names[CE_R__COUNT] = {
+    "tx_data", "rx_data", "tx_ready", "rx_valid", "rx_irq_en", "tx_irq_en",
+    "load", "count", "enable", "irq_en", "irq_flag", "periodic",
+    "out", "in", "dir", "set", "clr",
+    "addr", "start", "stop", "write", "read", "read_dir",
+    "nack", "done", "busy", "cs",
+    "arg", "cmd_index", "cmd_trigger", "resp0", "resp1",
+    "resp2", "resp3", "data", "error", "data_ready",
+    "xfer_done", "cmd_done",
+};
+
+#define TYPE_CHIPEMU_MACHINE MACHINE_TYPE_NAME("chipemu")
+OBJECT_DECLARE_SIMPLE_TYPE(ChipEmuMachineState, CHIPEMU_MACHINE)
+
+struct ChipEmuMachineState {
+    MachineState parent;
+    char *spec;
+    char *flash;
+    struct arm_boot_info binfo;
+};
+
+/* ---- JSON helpers ---------------------------------------------------- */
+
+static uint64_t ju(QDict *d, const char *key, uint64_t def)
+{
+    QNum *n = d ? qobject_to(QNum, qdict_get(d, key)) : NULL;
+    uint64_t u;
+    int64_t i;
+    if (!n) {
+        return def;
+    }
+    if (qnum_get_try_uint(n, &u)) {
+        return u;
+    }
+    if (qnum_get_try_int(n, &i)) {
+        return i;
+    }
+    return def;
+}
+
+static const char *js(QDict *d, const char *key, const char *def)
+{
+    const char *s = d ? qdict_get_try_str(d, key) : NULL;
+    return s ? s : def;
+}
+
+static bool jb(QDict *d, const char *key, bool def)
+{
+    return d ? qdict_get_try_bool(d, key, def) : def;
+}
+
+static CEModel model_from_str(const char *m)
+{
+    static const struct { const char *n; CEModel m; } t[] = {
+        { "generic", CE_GENERIC }, { "uart", CE_UART }, { "timer", CE_TIMER },
+        { "gpio", CE_GPIO }, { "i2c", CE_I2C }, { "spi", CE_SPI },
+        { "mmc", CE_MMC },
+    };
+    for (size_t i = 0; i < ARRAY_SIZE(t); i++) {
+        if (!strcmp(t[i].n, m)) {
+            return t[i].m;
+        }
+    }
+    error_report("chipemu: unknown peripheral model '%s'", m);
+    exit(1);
+}
+
+static CEPeriphDesc *desc_from_json(QDict *p)
+{
+    CEPeriphDesc *d = g_new0(CEPeriphDesc, 1);
+    QList *regs = qdict_haskey(p, "regs") ? qdict_get_qlist(p, "regs") : NULL;
+    QDict *bind = qdict_haskey(p, "bind") ? qdict_get_qdict(p, "bind") : NULL;
+    CEReg *rt;
+    QListEntry *e;
+    int i = 0;
+
+    d->name = g_strdup(js(p, "name", "?"));
+    d->model = model_from_str(js(p, "model", "generic"));
+    d->size = ju(p, "size", 0x1000);
+    d->clock_hz = ju(p, "clock_hz", 1000000);
+    d->count_up = jb(p, "count_up", false);
+    d->periodic_default = jb(p, "periodic_default", true);
+    d->uart_index = ju(p, "uart_index", 0);
+
+    d->nregs = regs ? qlist_size(regs) : 0;
+    rt = g_new0(CEReg, MAX(d->nregs, 1));
+    if (regs) {
+        QLIST_FOREACH_ENTRY(regs, e) {
+            QDict *r = qobject_to(QDict, qlist_entry_obj(e));
+            rt[i].name = g_strdup(js(r, "name", "?"));
+            rt[i].offset = ju(r, "offset", 0);
+            rt[i].reset = ju(r, "reset", 0);
+            rt[i].wmask = ju(r, "wmask", 0xffffffff);
+            rt[i].w1c = ju(r, "w1c", 0);
+            rt[i].trigger = ju(r, "trigger", 0);
+            rt[i].flags = ju(r, "flags", 0);
+            i++;
+        }
+    }
+    d->regs = rt;
+
+    for (int r = 0; r < CE_R__COUNT && bind; r++) {
+        QList *b = qdict_haskey(bind, chipemu_role_names[r])
+                       ? qdict_get_qlist(bind, chipemu_role_names[r]) : NULL;
+        if (b && qlist_size(b) == 2) {
+            QNum *n0 = qobject_to(QNum, qlist_peek(b));
+            QListEntry *second = QTAILQ_NEXT(QTAILQ_FIRST(&b->head), next);
+            QNum *n1 = qobject_to(QNum, second->value);
+            int64_t reg1 = 0;
+            uint64_t mask = 0;
+            qnum_get_try_int(n0, &reg1);
+            if (!qnum_get_try_uint(n1, &mask)) {
+                int64_t m;
+                qnum_get_try_int(n1, &m);
+                mask = m;
+            }
+            d->bind[r].reg1 = reg1;
+            d->bind[r].mask = mask;
+        }
+    }
+    return d;
+}
+
+/* ---- machine init ---------------------------------------------------- */
+
+static void add_memory(MemoryRegion *sysmem, QDict *chip, const char *chip_name,
+                       ChipEmuMachineState *cms)
+{
+    QList *mem = qdict_get_qlist(chip, "memory");
+    QListEntry *e;
+    uint64_t best_ram = 0;
+
+    QLIST_FOREACH_ENTRY(mem, e) {
+        QDict *m = qobject_to(QDict, qlist_entry_obj(e));
+        MemoryRegion *mr = g_new(MemoryRegion, 1);
+        g_autofree char *nm = g_strdup_printf("%s.%s", chip_name,
+                                              js(m, "name", "mem"));
+        const char *kind = js(m, "kind", "ram");
+        uint64_t base = ju(m, "base", 0), size = ju(m, "size", 0);
+
+        if (!strcmp(kind, "ram")) {
+            memory_region_init_ram(mr, NULL, nm, size, &error_fatal);
+            if (size > best_ram) {
+                best_ram = size;
+                cms->binfo.loader_start = base;
+                cms->binfo.ram_size = size;
+            }
+        } else {
+            /* flash / rom: read-only to the CPU, written by the loader */
+            memory_region_init_rom(mr, NULL, nm, size, &error_fatal);
+        }
+        memory_region_add_subregion(sysmem, base, mr);
+
+        /* "download": the flash image goes into the boot flash region */
+        if (cms->flash && strcmp(kind, "ram") &&
+            base <= ju(qdict_get_qdict(chip, "cpu"), "reset_vector", 0) &&
+            ju(qdict_get_qdict(chip, "cpu"), "reset_vector", 0) < base + size) {
+            if (load_image_targphys(cms->flash, base, size) < 0) {
+                error_report("chipemu: cannot load flash image %s into %s "
+                             "(%" PRIu64 " bytes)", cms->flash, nm, size);
+                exit(1);
+            }
+        }
+    }
+}
+
+typedef qemu_irq (*IrqLookup)(void *opaque, int irq);
+
+static void add_peripherals(QDict *chip, IrqLookup lookup, void *opaque)
+{
+    QList *pl = qdict_get_qlist(chip, "peripherals");
+    QListEntry *e;
+
+    QLIST_FOREACH_ENTRY(pl, e) {
+        QDict *p = qobject_to(QDict, qlist_entry_obj(e));
+        const char *model = js(p, "model", "generic");
+        uint64_t base = ju(p, "base", 0);
+        int64_t irqn = qdict_haskey(p, "irq") ? (int64_t)ju(p, "irq", 0) : -1;
+        qemu_irq irq = irqn >= 0 ? lookup(opaque, irqn) : NULL;
+
+        if (!strcmp(model, "pl011")) {
+            pl011_create(base, irq, serial_hd(ju(p, "uart_index", 0)));
+            continue;
+        }
+        chipemu_periph_create(desc_from_json(p), base, irq);
+    }
+}
+
+static qemu_irq nvic_lookup(void *opaque, int irq)
+{
+    return qdev_get_gpio_in(DEVICE(opaque), irq);
+}
+
+static qemu_irq gic_lookup(void *opaque, int intid)
+{
+    if (intid < 32) {
+        error_report("chipemu: peripheral IRQ %d is not an SPI (must be >= 32)",
+                     intid);
+        exit(1);
+    }
+    return qdev_get_gpio_in(DEVICE(opaque), intid - 32);
+}
+
+static void init_m(ChipEmuMachineState *cms, QDict *chip, QDict *cpu)
+{
+    MachineState *ms = MACHINE(cms);
+    MemoryRegion *sysmem = get_system_memory();
+    uint64_t hz = ju(cpu, "clock_hz", 50000000);
+    Clock *sysclk = clock_new(OBJECT(ms), "SYSCLK");
+    Clock *refclk = clock_new(OBJECT(ms), "REFCLK");
+    g_autofree char *cpu_type = g_strdup_printf("%s-" TYPE_ARM_CPU,
+                                                js(cpu, "core", "cortex-m4"));
+    DeviceState *armv7m;
+    QList *mem;
+    QListEntry *e;
+    uint64_t boot_base = 0, boot_size = 0;
+
+    clock_set_hz(sysclk, hz);
+    clock_set_hz(refclk, hz / 8);
+
+    armv7m = qdev_new(TYPE_ARMV7M);
+    object_property_add_child(OBJECT(ms), "armv7m", OBJECT(armv7m));
+    qdev_prop_set_uint32(armv7m, "num-irq", ju(cpu, "nvic_irqs", 64));
+    qdev_prop_set_string(armv7m, "cpu-type", cpu_type);
+    qdev_connect_clock_in(armv7m, "cpuclk", sysclk);
+    qdev_connect_clock_in(armv7m, "refclk", refclk);
+    object_property_set_link(OBJECT(armv7m), "memory", OBJECT(sysmem),
+                             &error_abort);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(armv7m), &error_fatal);
+
+    add_peripherals(chip, nvic_lookup, armv7m);
+
+    /* raw images given with -kernel go to the boot (vector table) region */
+    mem = qdict_get_qlist(chip, "memory");
+    QLIST_FOREACH_ENTRY(mem, e) {
+        QDict *m = qobject_to(QDict, qlist_entry_obj(e));
+        if (ju(m, "base", 1) == ju(cpu, "reset_vector", 0)) {
+            boot_base = ju(m, "base", 0);
+            boot_size = ju(m, "size", 0);
+        }
+    }
+    armv7m_load_kernel(ARM_CPU(first_cpu), ms->kernel_filename, boot_base,
+                       boot_size);
+}
+
+static void init_a(ChipEmuMachineState *cms, QDict *chip, QDict *cpu)
+{
+    MachineState *ms = MACHINE(cms);
+    MemoryRegion *sysmem = get_system_memory();
+    QDict *gic = qdict_get_qdict(cpu, "gic");
+    int ncpu = ju(cpu, "count", 1);
+    int nspi = ju(gic, "num_spi", 64);
+    g_autofree char *cpu_type = g_strdup_printf("%s-" TYPE_ARM_CPU,
+                                                js(cpu, "core", "cortex-a53"));
+    DeviceState *gicdev;
+    SysBusDevice *gicbus;
+
+    for (int i = 0; i < ncpu; i++) {
+        Object *o = object_new(cpu_type);
+        if (object_property_find(o, "has_el3")) {
+            object_property_set_bool(o, "has_el3", jb(cpu, "el3", true),
+                                     &error_fatal);
+        }
+        if (object_property_find(o, "has_el2")) {
+            object_property_set_bool(o, "has_el2", jb(cpu, "el2", false),
+                                     &error_fatal);
+        }
+        if (object_property_find(o, "rvbar")) {
+            object_property_set_int(o, "rvbar", ju(cpu, "reset_vector", 0),
+                                    &error_fatal);
+        }
+        if (ju(cpu, "timer_hz", 0) && object_property_find(o, "cntfrq")) {
+            object_property_set_int(o, "cntfrq", ju(cpu, "timer_hz", 0),
+                                    &error_fatal);
+        }
+        object_property_set_link(o, "memory", OBJECT(sysmem), &error_abort);
+        qdev_realize(DEVICE(o), NULL, &error_fatal);
+        object_unref(o);
+    }
+
+    if (ju(gic, "version", 2) != 2) {
+        error_report("chipemu: only GICv2 is supported by this prototype");
+        exit(1);
+    }
+    gicdev = qdev_new(gic_class_name());
+    qdev_prop_set_uint32(gicdev, "revision", 2);
+    qdev_prop_set_uint32(gicdev, "num-cpu", ncpu);
+    qdev_prop_set_uint32(gicdev, "num-irq", nspi + 32);
+    qdev_prop_set_bit(gicdev, "has-security-extensions", false);
+    gicbus = SYS_BUS_DEVICE(gicdev);
+    sysbus_realize_and_unref(gicbus, &error_fatal);
+    sysbus_mmio_map(gicbus, 0, ju(gic, "dist_base", 0));
+    sysbus_mmio_map(gicbus, 1, ju(gic, "cpu_base", 0));
+
+    for (int i = 0; i < ncpu; i++) {
+        DeviceState *cpudev = DEVICE(qemu_get_cpu(i));
+        int ppibase = nspi + i * 32;
+        /* architected timer PPIs (SBSA defaults) */
+        qdev_connect_gpio_out(cpudev, GTIMER_PHYS,
+                              qdev_get_gpio_in(gicdev, ppibase + 30));
+        qdev_connect_gpio_out(cpudev, GTIMER_VIRT,
+                              qdev_get_gpio_in(gicdev, ppibase + 27));
+        qdev_connect_gpio_out(cpudev, GTIMER_HYP,
+                              qdev_get_gpio_in(gicdev, ppibase + 26));
+        qdev_connect_gpio_out(cpudev, GTIMER_SEC,
+                              qdev_get_gpio_in(gicdev, ppibase + 29));
+        sysbus_connect_irq(gicbus, i, qdev_get_gpio_in(cpudev, ARM_CPU_IRQ));
+        sysbus_connect_irq(gicbus, i + ncpu,
+                           qdev_get_gpio_in(cpudev, ARM_CPU_FIQ));
+    }
+
+    add_peripherals(chip, gic_lookup, gicdev);
+
+    cms->binfo.board_id = -1;
+    arm_load_kernel(ARM_CPU(first_cpu), ms, &cms->binfo);
+}
+
+static void chipemu_init(MachineState *ms)
+{
+    ChipEmuMachineState *cms = CHIPEMU_MACHINE(ms);
+    g_autofree char *text = NULL;
+    g_autoptr(GError) gerr = NULL;
+    Error *err = NULL;
+    QObject *obj;
+    QDict *chip, *cpu;
+    const char *family;
+
+    if (!cms->spec) {
+        error_report("chipemu: give the chip description with "
+                     "-M chipemu,spec=<chip.emu.json>");
+        exit(1);
+    }
+    if (!g_file_get_contents(cms->spec, &text, NULL, &gerr)) {
+        error_report("chipemu: cannot read %s: %s", cms->spec, gerr->message);
+        exit(1);
+    }
+    obj = qobject_from_json(text, &err);
+    if (!obj) {
+        error_report_err(err);
+        exit(1);
+    }
+    chip = qobject_to(QDict, obj);
+    cpu = qdict_get_qdict(chip, "cpu");
+    family = js(cpu, "family", "m");
+
+    add_memory(get_system_memory(), chip, js(chip, "name", "chip"), cms);
+    if (!strcmp(family, "m")) {
+        init_m(cms, chip, cpu);
+    } else {
+        init_a(cms, chip, cpu);
+    }
+    /* descriptors are referenced by devices; keep the spec alive */
+}
+
+static char *chipemu_get_spec(Object *obj, Error **errp)
+{
+    return g_strdup(CHIPEMU_MACHINE(obj)->spec);
+}
+
+static void chipemu_set_spec(Object *obj, const char *v, Error **errp)
+{
+    ChipEmuMachineState *cms = CHIPEMU_MACHINE(obj);
+    g_free(cms->spec);
+    cms->spec = g_strdup(v);
+}
+
+static char *chipemu_get_flash(Object *obj, Error **errp)
+{
+    return g_strdup(CHIPEMU_MACHINE(obj)->flash);
+}
+
+static void chipemu_set_flash(Object *obj, const char *v, Error **errp)
+{
+    ChipEmuMachineState *cms = CHIPEMU_MACHINE(obj);
+    g_free(cms->flash);
+    cms->flash = g_strdup(v);
+}
+
+static void chipemu_class_init(ObjectClass *oc, void *data)
+{
+    MachineClass *mc = MACHINE_CLASS(oc);
+
+    mc->desc = "chipemu: SoC built at runtime from a chip description";
+    mc->init = chipemu_init;
+    mc->max_cpus = 8;
+    mc->default_ram_size = 0;
+    mc->default_ram_id = NULL;
+    object_class_property_add_str(oc, "spec", chipemu_get_spec,
+                                  chipemu_set_spec);
+    object_class_property_set_description(oc, "spec",
+        "Path to chip.emu.json generated by `chipemu gen`");
+    object_class_property_add_str(oc, "flash", chipemu_get_flash,
+                                  chipemu_set_flash);
+    object_class_property_set_description(oc, "flash",
+        "Raw image loaded into the boot flash (see `chipemu flash`)");
+}
+
+static const TypeInfo chipemu_machine_info = {
+    .name = TYPE_CHIPEMU_MACHINE,
+    .parent = TYPE_MACHINE,
+    .instance_size = sizeof(ChipEmuMachineState),
+    .class_init = chipemu_class_init,
+};
+
+static void chipemu_machine_register(void)
+{
+    type_register_static(&chipemu_machine_info);
+}
+type_init(chipemu_machine_register)

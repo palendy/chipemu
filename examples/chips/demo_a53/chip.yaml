@@ -1,0 +1,35 @@
+# chipemu chip description for DA5300 (examples/chips/demo_a53/design-doc.md)
+chip:
+  name: demo_a53
+  title: DA5300 application processor
+  docs: [design-doc.md]
+
+cpu:
+  core: cortex-a53
+  count: 1
+  clock_hz: 1_000_000_000
+  reset_vector: 0x0          # boots from XIP NOR at 0x0 (RVBAR)
+  el3: true
+  timer_hz: 25_000_000
+  gic: {version: 2, dist_base: 0x08000000, cpu_base: 0x08010000, num_spi: 64}
+
+memory:
+  - {name: NOR,  kind: flash, base: 0x00000000, size: 16M}
+  - {name: SRAM, kind: ram,   base: 0x04000000, size: 256K}
+  - {name: DRAM, kind: ram,   base: 0x40000000, size: 256M}
+
+# irq values on Cortex-A chips are GIC INTIDs (SPI n = INTID 32+n)
+peripherals:
+  - {name: UART0, model: pl011, base: 0x09000000, size: 0x1000, irq: 33}
+  - {name: SYSCTRL, ip: ../../ip/demo_sysctrl.yaml, base: 0x09100000, size: 0x1000,
+     overrides: {CHIPID: {reset: 0x44A50001}}}
+  - name: TIMER0
+    ip: ../../ip/demo_timer.yaml
+    base: 0x09200000
+    size: 0x1000
+    irq: 34
+    clock_hz: 100_000_000
+  - {name: GPIO0, ip: ../../ip/demo_gpio.yaml, base: 0x09300000, size: 0x1000}
+  - {name: I2C0,  ip: ../../ip/demo_i2c.yaml,  base: 0x09400000, size: 0x1000, irq: 36}
+  - {name: SPI0,  ip: ../../ip/demo_spi.yaml,  base: 0x09500000, size: 0x1000, irq: 37}
+  - {name: MMC0,  ip: ../../ip/demo_mmc.yaml,  base: 0x09600000, size: 0x1000, irq: 38}

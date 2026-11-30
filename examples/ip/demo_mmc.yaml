@@ -1,0 +1,41 @@
+ip_name: DEMO_MMC
+doc: "DEMO_MMC eMMC host controller v0.9 (PIO only) IP spec"
+model: mmc
+size: 0x100
+registers:
+  - {name: ARG, offset: 0x00}
+  - name: CMD
+    offset: 0x04
+    fields:
+      - {name: INDEX, bits: "5:0"}
+      - {name: START, bits: 8, access: trigger, doc: "issue the command"}
+      - {name: RESP,  bits: "10:9", doc: "0 none, 1 R1/R3, 2 R2(136-bit), 3 R1b"}
+      - {name: DATA,  bits: 11, doc: "command has a data phase"}
+  - {name: RESP0, offset: 0x08, access: ro}
+  - {name: RESP1, offset: 0x0C, access: ro}
+  - {name: RESP2, offset: 0x10, access: ro}
+  - {name: RESP3, offset: 0x14, access: ro}
+  - name: STAT
+    offset: 0x18
+    fields:
+      - {name: CMD_DONE,  bits: 0, access: w1c}
+      - {name: XFER_DONE, bits: 1, access: w1c}
+      - {name: DATA_RDY,  bits: 2, access: ro, doc: "read FIFO has data"}
+      - {name: ERR,       bits: 3, access: w1c, doc: "timeout / CRC error"}
+  - {name: FIFO, offset: 0x1C, doc: "32-bit data port, little-endian"}
+  - {name: INTEN, offset: 0x20, fields: [{name: IE, bits: 0}]}
+  - {name: BLKSIZE, offset: 0x24, reset: 512, assumed: "only 512-byte blocks are modelled"}
+roles:
+  arg:         ARG
+  cmd_index:   CMD.INDEX
+  cmd_trigger: CMD.START
+  resp0:       RESP0
+  resp1:       RESP1
+  resp2:       RESP2
+  resp3:       RESP3
+  cmd_done:    STAT.CMD_DONE
+  xfer_done:   STAT.XFER_DONE
+  data_ready:  STAT.DATA_RDY
+  error:       STAT.ERR
+  data:        FIFO
+  irq_en:      INTEN.IE

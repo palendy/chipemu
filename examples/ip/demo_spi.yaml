@@ -1,0 +1,27 @@
+ip_name: DEMO_SPI
+doc: "DEMO_SPI master v1.0 IP spec"
+model: spi
+size: 0x100
+registers:
+  - name: CTRL
+    offset: 0x00
+    fields:
+      - {name: EN,   bits: 0}
+      - {name: IE,   bits: 1}
+      - {name: MODE, bits: "3:2", doc: "CPOL/CPHA; no effect in emulation"}
+  - {name: CS, offset: 0x04, fields: [{name: CS0, bits: 0, doc: "1 = assert chip select 0 (pin low)"}]}
+  - {name: DATA, offset: 0x08, fields: [{name: DATA, bits: "7:0", doc: "write starts an 8-bit transfer; read returns received byte"}]}
+  - name: STAT
+    offset: 0x0C
+    fields:
+      - {name: BUSY, bits: 0, access: ro}
+      - {name: RXNE, bits: 1, access: ro}
+      - {name: DONE, bits: 2, access: w1c}
+roles:
+  cs:       CS.CS0
+  tx_data:  DATA.DATA
+  rx_data:  DATA.DATA
+  busy:     STAT.BUSY
+  rx_valid: STAT.RXNE
+  done:     STAT.DONE
+  irq_en:   CTRL.IE
