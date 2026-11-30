@@ -1,4 +1,4 @@
-# chipemu: 칩이 나오기 전에 펌웨어를 돌려보는 에뮬레이터 생성기 (시제품 v0.1)
+# chipemu: 칩이 나오기 전에 펌웨어를 돌려보는 에뮬레이터 생성기 (시제품 v0.2)
 
 Arm Cortex-M / Cortex-A 칩의 설계 문서, IP-XACT, RTL을 주면 PC에서 돌아가는
 칩 에뮬레이터를 만들고, 그 위에서 펌웨어를 **빌드 → 다운로드 → 실행 → 테스트 → 디버그**
@@ -9,7 +9,7 @@ Arm Cortex-M / Cortex-A 칩의 설계 문서, IP-XACT, RTL을 주면 PC에서 �
 
 ```
  설계 문서 / IP-XACT / RTL
-        │  (Claude가 읽고 정리: skills/chip-emulator)
+        │  (Claude가 읽고 정리: /chipemu:emu-mode → spec-from-docs / spec-from-rtl / model-ip)
         ▼
    chip.yaml + ip/*.yaml   ← 사람이 읽고 고칠 수 있는 단일 원천
         │  chipemu gen
@@ -33,6 +33,13 @@ Arm Cortex-M / Cortex-A 칩의 설계 문서, IP-XACT, RTL을 주면 PC에서 �
 - **보드의 외부 장치는 PC의 Python 객체입니다.** 펌웨어가 I2C/SPI/eMMC 컨트롤러를 조작하면
   트랜잭션이 소켓으로 넘어와 Python 장치가 응답합니다. 센서, PMIC, 오류 주입 등을 쉽게 만듭니다.
 - **추측은 표시합니다.** 문서에 없는 값은 `assumed:` 로 남기고 보고서에 모아 확인받습니다.
+
+## 설치 (Claude Code)
+
+```text
+/plugin marketplace add palendy/chipemu
+/plugin install chipemu@chipemu
+```
 
 ## 빠른 시작
 
@@ -61,9 +68,20 @@ chipemu debug                                     # 리셋에서 정지, GDB :12
 | `chipemu rtl-scan rtl/*.sv` | RTL에서 레지스터 오프셋 후보 추출 |
 | `chipemu build / flash / run / debug / test` | 펌웨어 개발 흐름 |
 | `chipemu run --trace` | 모든 레지스터 접근 로그, 모델링 안 된 접근 표시 |
+| `chipemu diff old.yaml new.yaml` | 설계 문서 개정 시 모델에서 바뀐 것 |
+| `chipemu doctor` | CLI, QEMU, 툴체인 상태 점검 |
 
-Claude Code 안에서는 `/chipemu-new <문서 경로>`, `/chipemu-run` 명령과
-`chip-emulator` 스킬을 씁니다.
+Claude Code 안에서는 `/chipemu:emu-mode <할 일>` 하나만 기억하면 됩니다. 구조는 Lauren Tan의 pstack을
+따릅니다. 정문 모드 스킬 하나가 작업을 플레이북 10개 중 하나에 맞추고, 원칙 스킬 10개와 워크플로 스킬
+(spec-from-docs, spec-from-rtl, model-ip, triage, board-device, swarm, interrogate-spec 등)을 단계에 맞춰
+부릅니다. 하위 작업은 `emu-agent`에, 스펙 감사는 읽기 전용 `spec-auditor`에 맡깁니다.
+분석과 대응표는 [docs/architecture.md](docs/architecture.md), 사용법은 [docs/guide/](docs/guide/README.md)에 있습니다.
+
+| 진입점 | 용도 |
+|---|---|
+| `/chipemu:emu-mode` | 모든 작업의 정문 |
+| `/chipemu:emu-help` | 어떤 플레이북/스킬을 쓸지 묻기 (작업은 시작 안 함) |
+| `/chipemu:setup-chipemu` | QEMU, 툴체인, 역할별 모델 설정 |
 
 ## 이번 시제품에서 확인한 것 (Linux, QEMU 8.2.2, GCC)
 
@@ -95,8 +113,15 @@ Claude Code 안에서는 `/chipemu-new <문서 경로>`, `/chipemu-run` 명령�
 
 ```
 .claude-plugin/plugin.json      플러그인 정의
-skills/chip-emulator/           Claude용 작업 지침과 사양 형식 문서
-commands/                       /chipemu-new, /chipemu-run
+skills/emu-mode/                정문 모드: SKILL.md, worker.md, playbooks/ 10개, references/
+skills/principle-*/             원칙 10개 (한 원칙당 스킬 하나)
+skills/<workflow>/              spec-from-docs, spec-from-rtl, model-ip, triage, board-device, swarm,
+                                interrogate-spec, show-me-your-work, create/maintain-chip-skill,
+                                setup-chipemu, emu-help
+agents/                         emu-agent (위임), spec-auditor (읽기 전용 감사)
+docs/architecture.md            pstack 분석과 chipemu 대응표
+docs/guide/                     한국어 사용 가이드 6장
+scripts/check_plugin.py         플러그인 구조 검사 (스킬 참조, 플레이북 목록, 원칙 색인, 역할 순서)
 chipemu/                        Python 패키지 (사양, 생성기, 호스트 브리지, CLI)
 runtime/qemu/                   QEMU에 넣는 범용 머신과 주변장치 런타임 (C)
 examples/ip/                    재사용 IP 정의 6종

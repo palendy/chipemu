@@ -7,6 +7,8 @@
   chipemu run       [-p ...] [FW]               boot it; console on this terminal
   chipemu debug     [-p ...] [FW]               boot halted with a GDB server
   chipemu test      [-p ...] [TEST.py ...]      run host-side test scripts
+  chipemu diff      <old.yaml> <new.yaml>         what changed in the model
+  chipemu doctor                                check CLI, QEMU, toolchains
   chipemu import-ipxact <comp.xml> [-o ip.yaml]  IP-XACT register map -> IP YAML
   chipemu rtl-scan  <file.sv ...>               candidate registers from RTL
   chipemu setup-qemu --qemu-src DIR             build QEMU with the chipemu machine (once)
@@ -311,6 +313,83 @@ def cmd_rtl_scan(a):
     return 0
 
 
+def _index(emu):
+    out = {"cpu": dict(emu["cpu"])}
+    for m in emu["memory"]:
+        out[f"memory {m['name']}"] = {k: m[k] for k in ("kind", "base", "size")}
+    for p in emu["peripherals"]:
+        out[p["name"]] = {k: p.get(k) for k in ("model", "ip", "base", "size", "irq", "clock_hz")
+                          if k in p}
+        for r in p.get("regs", []):
+            out[f"{p['name']}.{r['name']}"] = {k: r[k] for k in
+                                               ("offset", "reset", "wmask", "w1c", "trigger", "flags")}
+        if p.get("bind"):
+            names = {i + 1: r["name"] for i, r in enumerate(p.get("regs", []))}
+            out[f"{p['name']} roles"] = {role: f"{names.get(b[0], '?')}&0x{b[1]:X}"
+                                         for role, b in p["bind"].items()}
+    return out
+
+
+HEX_FIELDS = {"base", "size", "offset", "reset", "wmask", "w1c", "trigger", "reset_vector",
+              "dist_base", "cpu_base"}
+
+
+def _fmt(v, field=""):
+    if isinstance(v, int) and not isinstance(v, bool) and field in HEX_FIELDS:
+        return f"0x{v:X}"
+    return str(v)
+
+
+def cmd_diff(a):
+    sides = []
+    for path in (a.old, a.new):
+        emu, rep = spec.normalise(spec.load(path))
+        if not rep.ok():
+            print(f"{path}: has errors; run chipemu validate", file=sys.stderr)
+            return 2
+        sides.append(_index(emu))
+    old, new = sides
+    n = 0
+    for key in sorted(set(old) | set(new), key=lambda k: (k.split(".")[0], k)):
+        if key not in new:
+            print(f"- {key}")
+            n += 1
+        elif key not in old:
+            print(f"+ {key}")
+            n += 1
+        else:
+            for f in sorted(set(old[key]) | set(new[key])):
+                o, w = old[key].get(f), new[key].get(f)
+                if o != w:
+                    print(f"~ {key}.{f}: {_fmt(o, f)} -> {_fmt(w, f)}")
+                    n += 1
+    print(f"{n} change(s)")
+    return 0
+
+
+def cmd_doctor(a):
+    import shutil
+    ok = True
+    print(f"chipemu      {HERE}")
+    try:
+        q = em.find_qemu()
+        r = subprocess.run([q, "-M", "help"], capture_output=True, text=True, timeout=30)
+        has = "chipemu" in r.stdout
+        print(f"qemu         {q} ({'chipemu machine OK' if has else 'NO chipemu machine'})")
+        ok = ok and has
+    except Exception as ex:
+        print(f"qemu         MISSING: {ex}")
+        ok = False
+    for label, names in (("gcc (M/A32)", ["arm-none-eabi-gcc"]),
+                         ("gcc (A64)", ["aarch64-none-elf-gcc", "aarch64-linux-gnu-gcc"]),
+                         ("armclang", ["armclang"]), ("armcc", ["armcc"]), ("armlink", ["armlink"]),
+                         ("gdb", ["gdb-multiarch", "arm-none-eabi-gdb", "aarch64-none-elf-gdb"])):
+        found = next((shutil.which(n) for n in names if shutil.which(n)), None)
+        print(f"{label:<12} {found or '-'}")
+    print("OK" if ok else "NOT READY: run `chipemu setup-qemu --qemu-src <dir>` (see /chipemu:setup-chipemu)")
+    return 0 if ok else 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="chipemu", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -355,6 +434,14 @@ def main(argv=None):
     s.add_argument("-p", "--project")
     s.add_argument("-v", "--verbose", action="store_true")
     s.set_defaults(fn=cmd_test)
+
+    s = sub.add_parser("diff", help="what changed in the model between two chip.yaml versions")
+    s.add_argument("old")
+    s.add_argument("new")
+    s.set_defaults(fn=cmd_diff)
+
+    s = sub.add_parser("doctor", help="check CLI, QEMU and toolchains")
+    s.set_defaults(fn=cmd_doctor)
 
     s = sub.add_parser("import-ipxact", help="IP-XACT component XML -> chipemu IP YAML")
     s.add_argument("xml")

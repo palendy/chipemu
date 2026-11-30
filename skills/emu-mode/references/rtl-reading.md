@@ -8,7 +8,7 @@
    - **W1C**: `if (pwdata[n]) flag <= 0` -> `w1c`; sticky set by hardware events
    - **self-clearing / pulse**: written bit generates a one-cycle strobe -> `trigger`
    - **reset values**: the `if (!rst_n)` branch
-   - **interrupt**: `assign irq = status & enable` -> map to roles `irq_flag`/`irq_en` (or `done`/`irq_en`)
+   - **interrupt wiring**: `assign irq = status & enable` -> map to roles `irq_flag`/`irq_en` (or `done`/`irq_en`)
 3. Behaviour beyond registers (FIFOs, counters, state machines) decides the `model`.
    A down-counter with reload and IRQ at zero = `timer`; a shift register on SCLK/MOSI = `spi`.
 4. Top-level SoC RTL (interconnect address decoder, interrupt concatenation into the

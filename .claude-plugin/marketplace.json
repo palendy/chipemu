@@ -1,0 +1,11 @@
+{
+  "name": "chipemu",
+  "owner": { "name": "palendy" },
+  "plugins": [
+    {
+      "name": "chipemu",
+      "source": "./",
+      "description": "Turn Arm Cortex-M/Cortex-A design docs, IP-XACT or RTL into a PC emulator and build, download, run, test and debug firmware on it before silicon."
+    }
+  ]
+}
