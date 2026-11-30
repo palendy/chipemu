@@ -20,3 +20,21 @@ chipemu gen chip.yaml          # build/ 에 에뮬레이터 사양, C 헤더, mo
 모든 값을 원문과 대조하고, 해석이 갈리면 `interrogate-spec`이 여러 모델로 반박해 증거가 있는 것만 남깁니다.
 
 문서가 개정되면 `chipemu diff old.yaml chip.yaml`이 모델에서 바뀐 것을 정확히 보여 줍니다.
+
+## 벤더가 SVD를 주는 칩
+
+CMSIS-SVD가 있으면 레지스터는 그대로 가져오고, chip.yaml에는 동작만 적습니다
+([STM32F407 예시](../../examples/chips/stm32f407/chip.yaml)).
+
+```yaml
+svd: vendor/STM32F407.svd          # 주변장치, 레지스터, 필드, 리셋값
+peripherals:
+  - name: USART2                   # SVD의 같은 이름 항목 위에 덮임
+    model: uart
+    irq: 38
+    roles: {tx_data: DR.DR, rx_data: DR.DR, tx_ready: SR.TXE, rx_valid: SR.RXNE}
+    overrides: {SR: {reset: 0xC0}} # SVD가 틀린 곳, assumed:에 근거를 적음
+```
+
+역할로 안 되는 블록(이벤트 기반 I2C, 에지 검출 인터럽트)은 `model: host`로 두고 Python 모델을 씁니다.
+SVD는 종종 틀립니다. 벤더 예제 펌웨어를 무수정으로 돌려 멈추는 곳이 SVD 오류의 가장 빠른 탐지기입니다.

@@ -22,6 +22,7 @@ import os
 import shlex
 import subprocess
 import sys
+import threading
 import time
 
 import yaml
@@ -220,18 +221,17 @@ def cmd_run(a, debug=False):
         print(f"[chipemu]   {em.which_gdb()} {fw} -ex 'target remote :{a.gdb_port}'")
     print("[chipemu] console attached; type to send to the UART, Ctrl-C to quit")
     start = time.monotonic()
+    # stdin -> UART from a thread: select() on stdin does not work on Windows
+    if sys.stdin and sys.stdin.isatty():
+        def pump_stdin():
+            for line in sys.stdin:
+                e.uart.write(line.replace("\n", "\r"))
+        threading.Thread(target=pump_stdin, daemon=True).start()
     try:
-        import select
         while e.proc.poll() is None:
             if a.timeout and time.monotonic() - start > a.timeout:
                 break
-            r, _, _ = select.select([sys.stdin], [], [], 0.2) if sys.stdin.isatty() else ([], [], [])
-            if r:
-                line = sys.stdin.readline()
-                if line:
-                    e.uart.write(line.replace("\n", "\r"))
-            elif not sys.stdin.isatty():
-                time.sleep(0.2)
+            time.sleep(0.2)
     except KeyboardInterrupt:
         pass
     finally:
@@ -279,16 +279,19 @@ def all_passed(ok, tests):
 
 def cmd_setup_qemu(a):
     src = os.path.abspath(a.qemu_src)
-    subprocess.check_call([os.path.join(ROOT, "runtime", "qemu", "install.sh"), src])
+    win = sys.platform == "win32"        # MSYS2/MinGW Python on Windows
+    sh = ["sh"] if win else []
+    subprocess.check_call(sh + [os.path.join(ROOT, "runtime", "qemu", "install.sh"), src])
     b = os.path.join(src, "build")
     if not os.path.exists(os.path.join(b, "build.ninja")):
         os.makedirs(b, exist_ok=True)
-        subprocess.check_call(["../configure", "--target-list=aarch64-softmmu",
+        subprocess.check_call(sh + ["../configure", "--target-list=aarch64-softmmu",
                                "--without-default-features", "--disable-docs",
                                "--disable-werror", "--disable-install-blobs",
                                "--enable-fdt=system"], cwd=b)
-    subprocess.check_call(["ninja", f"-j{os.cpu_count() or 4}", "qemu-system-aarch64"], cwd=b)
-    q = os.path.join(b, "qemu-system-aarch64")
+    exe = "qemu-system-aarch64" + (".exe" if win else "")
+    subprocess.check_call(["ninja", f"-j{os.cpu_count() or 4}", exe], cwd=b)
+    q = os.path.join(b, exe)
     cfg = em.load_config()
     cfg["qemu"] = q
     em.save_config(cfg)

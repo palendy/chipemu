@@ -1,4 +1,4 @@
-# chipemu: 칩이 나오기 전에 펌웨어를 돌려보는 에뮬레이터 생성기 (시제품 v0.2)
+# chipemu: 칩이 나오기 전에 펌웨어를 돌려보는 에뮬레이터 생성기 (시제품 v0.3)
 
 Arm Cortex-M / Cortex-A 칩의 설계 문서, IP-XACT, RTL을 주면 PC에서 돌아가는
 칩 에뮬레이터를 만들고, 그 위에서 펌웨어를 **빌드 → 다운로드 → 실행 → 테스트 → 디버그**
@@ -16,9 +16,9 @@ Arm Cortex-M / Cortex-A 칩의 설계 문서, IP-XACT, RTL을 주면 PC에서 �
         ├──► chip.emu.json        → QEMU "chipemu" 머신이 실행 시점에 읽음 (칩마다 QEMU 재빌드 없음)
         ├──► <chip>_regs.h        → 펌웨어용 레지스터 헤더 (에뮬레이터와 같은 원천)
         ├──► model-report.md      → 모델링 범위와 "추측(assumed)" 목록
-        └──► renode/*.repl        → (실험적) Renode 플랫폼 파일
+        └──► renode/*.repl, .resc → Renode 플랫폼 (같은 JSON을 C# 런타임이 읽음)
 
- 펌웨어 ──build──► fw.elf ──flash──► flash.img ──run──► QEMU(chipemu) ◄──브리지──► PC의 Python 장치
+ 펌웨어 ──build──► fw.elf ──flash──► flash.img ──run──► QEMU(chipemu) 또는 Renode ◄──브리지──► PC의 Python 장치
                                                          │                      (I2C EEPROM, SPI NOR,
                                                        UART 콘솔 / GDB           eMMC 이미지, GPIO)
 ```
@@ -29,7 +29,12 @@ Arm Cortex-M / Cortex-A 칩의 설계 문서, IP-XACT, RTL을 주면 PC에서 �
   CPU, 메모리, NVIC/GIC, 주변장치를 실행 시점에 조립합니다. 새 칩은 사양 파일만 있으면 됩니다.
 - **동작은 "모델 + 역할(role)" 로 표현합니다.** 주변장치마다 C 코드를 생성하는 대신,
   검증된 동작 템플릿(uart, timer, gpio, i2c, spi, mmc, generic)에 칩 고유의 레지스터/필드를
-  연결합니다. 예: `tx_data: DATA.DATA`, `irq_flag: INTSTAT.IF`.
+  연결합니다. 예: `tx_data: DATA.DATA`, `irq_flag: INTSTAT.IF`. 역할로 안 되는 상태 기계
+  (STM32 I2C v1, EXTI 등)는 `model: host`로 PC의 Python 모델이 맡습니다. 에뮬레이터 재빌드가 없습니다.
+- **공개된 벤더 데이터를 그대로 씁니다.** CMSIS-SVD를 `svd:`로 읽고, chip.yaml에는 SVD가 말하지 않는
+  것(동작 모델, 인터럽트 번호, SVD 오류 정정)만 적습니다.
+- **실행기는 두 가지입니다.** QEMU 8.2(범용 머신 C 코드)와 Renode 1.15(같은 사양을 읽는 C# 주변장치).
+  같은 테스트가 양쪽에서 통과해야 회귀 통과입니다.
 - **보드의 외부 장치는 PC의 Python 객체입니다.** 펌웨어가 I2C/SPI/eMMC 컨트롤러를 조작하면
   트랜잭션이 소켓으로 넘어와 Python 장치가 응답합니다. 센서, PMIC, 오류 주입 등을 쉽게 만듭니다.
 - **추측은 표시합니다.** 문서에 없는 값은 `assumed:` 로 남기고 보고서에 모아 확인받습니다.
@@ -53,6 +58,15 @@ chipemu flash                                     # 펌웨어를 가상 플래�
 chipemu run                                       # 부팅, UART 콘솔이 터미널에 연결
 chipemu test                                      # tests/test_*.py 자동 테스트
 chipemu debug                                     # 리셋에서 정지, GDB :1234
+chipemu test --backend renode                     # 같은 테스트를 Renode에서 (renode 경로는 doctor가 찾음)
+```
+
+실제 칩 예시(ST STM32F4-Discovery, ST 예제 펌웨어 무수정):
+
+```bash
+cd examples/firmware/stm32f4_discovery
+python3 fetch_vendor.py      # ST SVD, CMSIS, HAL, 예제 소스를 받음 (저장소에는 넣지 않음)
+make && chipemu test         # 8개 ST 예제가 LED, UART, I2C, SPI, EXTI로 통과하는지
 ```
 
 툴체인 교체: `chipemu build --toolchain armclang --toolchain-path <bin 디렉터리>`
@@ -66,7 +80,7 @@ chipemu debug                                     # 리셋에서 정지, GDB :12
 | `chipemu gen chip.yaml` | 에뮬레이터 사양, C 헤더, 보고서, Renode 파일 생성 |
 | `chipemu import-ipxact comp.xml -o ip.yaml` | IP-XACT 레지스터 맵을 IP YAML로 |
 | `chipemu rtl-scan rtl/*.sv` | RTL에서 레지스터 오프셋 후보 추출 |
-| `chipemu build / flash / run / debug / test` | 펌웨어 개발 흐름 |
+| `chipemu build / flash / run / debug / test` | 펌웨어 개발 흐름 (`--backend qemu\|renode`) |
 | `chipemu run --trace` | 모든 레지스터 접근 로그, 모델링 안 된 접근 표시 |
 | `chipemu diff old.yaml new.yaml` | 설계 문서 개정 시 모델에서 바뀐 것 |
 | `chipemu doctor` | CLI, QEMU, 툴체인 상태 점검 |
@@ -83,7 +97,9 @@ Claude Code 안에서는 `/chipemu:emu-mode <할 일>` 하나만 기억하면 �
 | `/chipemu:emu-help` | 어떤 플레이북/스킬을 쓸지 묻기 (작업은 시작 안 함) |
 | `/chipemu:setup-chipemu` | QEMU, 툴체인, 역할별 모델 설정 |
 
-## 이번 시제품에서 확인한 것 (Linux, QEMU 8.2.2, GCC)
+## 이번 시제품에서 확인한 것 (Linux, QEMU 8.2.2, Renode 1.15.3, GCC 13)
+
+예시 칩 두 개(설계 문서에서 만든 가상 칩):
 
 | 항목 | DM4100 (Cortex-M4) | DA5300 (Cortex-A53, EL3) |
 |---|---|---|
@@ -95,19 +111,40 @@ Claude Code 안에서는 `/chipemu:emu-mode <할 일>` 하나만 기억하면 �
 | SPI NOR JEDEC ID / 읽기 | 확인 | 확인 |
 | eMMC 초기화, EXT_CSD, 블록 읽기/쓰기 (이미지 파일) | 확인 | 확인 |
 | UART 셸 입출력 (자동 테스트에서 명령 전송) | 확인 | 확인 |
-| `chipemu test` 자동 테스트 | 통과 (약 0.3초) | 통과 (약 0.3초) |
-| GDB: ISR 중단점, 백트레이스 | 확인 | 미확인 |
+| `chipemu test` QEMU / Renode | 통과 / 통과 | 통과 / 통과 |
+| GDB: ISR 중단점, 백트레이스 | 확인 | 확인 (timer_ack ← timer0_isr ← irq_handler ← irq_entry) |
+
+실제 칩 (ST STM32F407, STM32F4-Discovery). 칩 정의는 ST가 공개한 SVD에서 오고, 펌웨어는 ST의
+STM32CubeF4 예제를 **한 줄도 고치지 않고** 빌드했습니다. 판정 기준은 각 예제 readme의 LED 규칙과
+PC 쪽 상대 장치가 실제로 받은 데이터입니다.
+
+| ST 예제 | 확인한 것 | QEMU | Renode |
+|---|---|---|---|
+| TIM_TimeBase | TIM3 인터럽트로 LED4가 1초 주기 (0.999~1.000초 측정) | 통과 | 통과 |
+| GPIO_EXTI | PC에서 User 버튼 누름 → EXTI0 → LED 4개 토글 | 통과 | 통과 |
+| UART_TwoBoards_ComPolling / ComIT | 보낸 문장이 PC에 그대로, PC가 돌려준 문장을 펌웨어가 비교 후 성공 LED | 통과 | 통과 |
+| I2C_TwoBoards_ComPolling / ComIT (10비트 주소) | 상대 보드가 받은 바이트 수와 내용, 회신 후 성공 LED | 통과 | 통과 |
+| SPI_FullDuplex_ComPolling / ComIT | 전이중 교환 데이터, 성공 LED | 통과 | 통과 |
+
+이 과정에서 드러난 SVD 오류(USART SR 리셋값, rc_w0 비트, FPU 유무)는 chip.yaml에 출처와 함께
+`assumed:`로 고쳐 두었습니다. 회귀 전체: 두 실행기에서 각각 10개 테스트 통과.
+
+armclang 대체 검증: armclang의 프런트엔드인 LLVM clang에 armclang과 같은 플래그를 주고 ld.lld로 링크한
+demo_m4가 에뮬레이터에서 `ALL TESTS PASSED`를 출력합니다. armlink와 scatter 파일, armcc(AC5)는
+라이선스가 없어 실행하지 못했습니다.
+
+E2E_PLACEHOLDER
 
 ## 아직 안 된 것 / 확인 못 한 것
 
-- **armclang / armcc 빌드**: 플래그와 scatter 파일은 넣었지만 라이선스가 없어 실행해 보지
-  못했습니다. armlib 사용 시 semihosting 비활성화(`__use_no_semihosting`) 등 조정이 필요할 수 있습니다.
-- **Renode**: 이 환경에서 Renode 실행이 막혀 있어 `.repl`은 CPU/메모리/GIC/NVIC/PL011까지만
-  생성하고 실행해 보지 못했습니다. 커스텀 IP용 Renode 런타임은 다음 단계입니다.
-- **Windows**: QEMU를 Windows(MSYS2)로 빌드해 배포하는 절차는 아직 만들지 않았습니다.
-  Python 쪽은 Windows에서도 동작하도록 작성했지만 검증 전입니다.
-- 범위 제한: GICv3, DMA, 클럭/전원 상태 모델, 다중 코어 부팅 시나리오, 타이밍(전송 지연)은 미지원.
-  전송은 즉시 완료되며 `busy` 비트는 항상 0입니다.
+- **armcc / armclang 실물**: 라이선스와 Arm 다운로드 서버 접근이 필요합니다. 자기 PC에서
+  `chipemu build --toolchain armclang --toolchain-path <bin>`으로 쓰면 됩니다. armlib를 쓸 때는
+  semihosting 비활성화(`__use_no_semihosting`) 등 조정이 필요할 수 있습니다.
+- **Windows**: Python 쪽은 Windows 경로(서브프로세스, 표준 입력 스레드, `.exe`)를 고려해 작성했고,
+  MSYS2로 QEMU를 빌드해 테스트하는 CI(`.github/workflows/ci.yml`)를 넣었지만 아직 실행하지 못했습니다.
+  GitHub 저장소가 생기면 Actions에서 바로 돕니다.
+- 범위 제한: GICv3, DMA, 클럭 트리(클럭은 고정값), 다중 코어 부팅, 전송 지연은 미지원.
+  전송은 즉시 완료되고 `busy`는 항상 0입니다. Renode에서는 시작에 약 5초가 더 걸립니다(C# 컴파일).
 
 ## 디렉터리
 
@@ -124,8 +161,11 @@ docs/guide/                     한국어 사용 가이드 6장
 scripts/check_plugin.py         플러그인 구조 검사 (스킬 참조, 플레이북 목록, 원칙 색인, 역할 순서)
 chipemu/                        Python 패키지 (사양, 생성기, 호스트 브리지, CLI)
 runtime/qemu/                   QEMU에 넣는 범용 머신과 주변장치 런타임 (C)
+runtime/renode/                 같은 사양을 읽는 Renode 주변장치 (C#, Renode가 로드 시 컴파일)
+chipemu/host/models/            model: host 용 Python 모델 (registers, stm32_i2c_v1, stm32_exti)
+.github/workflows/ci.yml        Linux(QEMU+Renode)와 Windows(MSYS2 QEMU) 회귀
 examples/ip/                    재사용 IP 정의 6종
-examples/chips/                 예시 칩 2종 (설계 문서 + chip.yaml)
+examples/chips/                 예시 칩 3종 (설계 문서 칩 2종 + ST STM32F407 SVD 기반)
 examples/firmware/              공용 테스트 앱 + 칩별 포트, 장치 정의, 테스트
 examples/inputs/                IP-XACT, RTL 가져오기 예시
 ```

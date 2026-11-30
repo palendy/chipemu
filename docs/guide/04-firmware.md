@@ -16,3 +16,23 @@ armcc/armclang은 `--toolchain armclang --toolchain-path <bin>` 또는 `chipemu.
 
 펌웨어가 멈추거나 이상하면 `triage` 스킬이 먼저 "에뮬레이터 문제냐 펌웨어 문제냐"를 설계 원문
 기준으로 판정합니다. 판정 전에는 어느 쪽도 고치지 않습니다.
+
+## Renode로 실행
+
+같은 칩, 같은 펌웨어, 같은 테스트를 Renode에서도 돌립니다. QEMU 빌드 없이 시작할 수 있고, Windows용
+Renode 설치본도 있습니다.
+
+```bash
+chipemu doctor                      # renode 실행 파일 위치 확인 (~/.chipemu/config.json "renode")
+chipemu run  --backend renode
+chipemu test --backend renode       # 또는 CHIPEMU_BACKEND=renode
+```
+
+Renode는 시작할 때 `runtime/renode/ChipEmuPeriph.cs`를 컴파일하므로 약 5초가 더 걸립니다.
+
+## armclang / armcc
+
+`chipemu.yaml`에 `toolchain: armclang`(또는 `armcc`), `toolchain_path: <bin>`을 적거나 명령에
+`--toolchain armclang --toolchain-path <bin>`을 줍니다. Arm 라이선스(Arm UBL, 또는 비상업용 Keil MDK
+Community)가 필요합니다. 클라우드에서 쓰려면 환경 설정에서 `artifacts.tools.arm.com` 접근을 허용하고
+라이선스 서버를 지정해야 합니다.

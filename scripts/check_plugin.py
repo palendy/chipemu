@@ -105,9 +105,11 @@ enum = re.search(r"typedef enum \{\s*/\* uart \*/(.*?)CE_R__COUNT", h, re.S).gro
 enum = [e.lower() for e in re.findall(r"CE_R_(\w+)", enum)]
 c = (ROOT / "runtime" / "qemu" / "chipemu-machine.c").read_text()
 names = re.findall(r'"(\w+)"', re.search(r"chipemu_role_names\[CE_R__COUNT\] = \{(.*?)\};", c, re.S).group(1))
-if not (py_roles == enum == names):
-    err(f"role order differs: roles.py={len(py_roles)} enum={len(enum)} names={len(names)}; "
-        f"first mismatch at {next((i for i,(a,b,c_) in enumerate(zip(py_roles,enum,names)) if not a==b==c_), '?')}")
+cs = (ROOT / "runtime" / "renode" / "ChipEmuPeriph.cs").read_text()
+cs_names = re.findall(r'"(\w+)"', re.search(r"RoleNames = \{(.*?)\};", cs, re.S).group(1))
+if not (py_roles == enum == names == cs_names):
+    err(f"role order differs: roles.py={len(py_roles)} enum={len(enum)} qemu={len(names)} renode={len(cs_names)}; "
+        f"first mismatch at {next((i for i,t in enumerate(zip(py_roles,enum,names,cs_names)) if len(set(t)) > 1), '?')}")
 
 if errors:
     print("\n".join(f"FAIL {e}" for e in errors))
