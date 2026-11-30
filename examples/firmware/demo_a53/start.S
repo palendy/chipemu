@@ -11,7 +11,10 @@ _start:
     ldr     x0, =vectors
     msr     vbar_el3, x0
     mrs     x0, scr_el3
-    orr     x0, x0, #(1 << 1)        /* SCR_EL3.IRQ: take IRQs at EL3   */
+    /* EL3-only firmware: take IRQ, FIQ and SError at EL3 (SCR_EL3.IRQ|FIQ|EA).
+     * Routing only IRQ is just as valid on silicon and on QEMU, but Renode's
+     * CPU (tlib) aborts on mixed routing at EL3, so route all three. */
+    orr     x0, x0, #(7 << 1)
     msr     scr_el3, x0
     msr     cptr_el3, xzr
     isb

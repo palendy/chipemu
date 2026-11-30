@@ -126,7 +126,7 @@ def generate_all(chip_yaml, out):
     spec.write_emu_json(emu, os.path.join(out, "chip.emu.json"))
     files[f"{emu['name']}_regs.h"] = header.generate(chip, emu)
     files["model-report.md"] = report.generate(chip, emu, rep)
-    for name, text in renode.generate(chip, emu).items():
+    for name, text in renode.generate(chip, emu, os.path.join(os.path.abspath(out), "chip.emu.json")).items():
         files[os.path.join("renode", name)] = text
     for name, text in files.items():
         if text is None:
@@ -212,7 +212,8 @@ def cmd_run(a, debug=False):
     pr, chip, fw, bdir = _fw_and_chip(a)
     e = em.Emulator(chip, firmware=fw, devices=_devices(pr, a), build_dir=bdir,
                     trace=a.trace, echo=True, load=a.load,
-                    gdb_port=(a.gdb_port if debug else None), wait_gdb=debug)
+                    gdb_port=(a.gdb_port if debug else None), wait_gdb=debug,
+                    backend=a.backend)
     e.start()
     if debug:
         print(f"[chipemu] halted at reset; GDB server on :{a.gdb_port}")
@@ -239,6 +240,8 @@ def cmd_run(a, debug=False):
 
 
 def cmd_test(a):
+    if a.backend:
+        os.environ["CHIPEMU_BACKEND"] = a.backend
     pr = find_project(a.project)
     tests = a.tests or (sorted(glob.glob(pr.p("tests", "tests/test_*.py"))) if pr else [])
     if not tests:
@@ -427,11 +430,15 @@ def main(argv=None):
                                 "elf: load sections directly")
             s.add_argument("--timeout", type=float, default=0)
             s.add_argument("--gdb-port", type=int, default=1234)
+            s.add_argument("--backend", choices=["qemu", "renode"],
+                           help="emulator to run on (default qemu, or CHIPEMU_BACKEND)")
             s.set_defaults(fn=(lambda a: cmd_run(a, debug=True)) if name == "debug" else fn)
 
     s = sub.add_parser("test")
     s.add_argument("tests", nargs="*")
     s.add_argument("-p", "--project")
+    s.add_argument("--backend", choices=["qemu", "renode"],
+                   help="run every test on this emulator (sets CHIPEMU_BACKEND)")
     s.add_argument("-v", "--verbose", action="store_true")
     s.set_defaults(fn=cmd_test)
 

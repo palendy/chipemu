@@ -39,6 +39,22 @@ def find_qemu():
                        "or set CHIPEMU_QEMU to its qemu-system-aarch64.")
 
 
+def find_renode():
+    r = os.environ.get("CHIPEMU_RENODE") or load_config().get("renode") or shutil.which("renode")
+    if r and os.path.exists(r):
+        return r
+    raise RuntimeError("Renode not found. Set CHIPEMU_RENODE or `renode` in ~/.chipemu/config.json "
+                       "to the renode launcher (Renode 1.15+, dotnet portable build).")
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
 def prepare(chip_yaml, build_dir=None):
     """Validate chip.yaml and write chip.emu.json; returns (emu, json_path, report)."""
     chip = spec.load(chip_yaml)
@@ -56,25 +72,45 @@ def prepare(chip_yaml, build_dir=None):
 class Uart:
     """One chip UART, reachable as a TCP socket the emulator connects to."""
 
-    def __init__(self, name, echo=False):
+    def __init__(self, name, echo=False, connect_port=None):
+        """QEMU connects to us (server); with connect_port we connect to the
+        emulator instead (Renode's socket terminal is the server)."""
         self.name = name
         self.echo = echo
         self.buf = bytearray()
         self.pos = 0
         self._cv = threading.Condition()
-        self._srv = socket.socket()
-        self._srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._srv.bind(("127.0.0.1", 0))
-        self._srv.listen(1)
-        self.port = self._srv.getsockname()[1]
         self.conn = None
+        self._srv = None
+        self.connect_port = connect_port
+        if connect_port is None:
+            self._srv = socket.socket()
+            self._srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self._srv.bind(("127.0.0.1", 0))
+            self._srv.listen(1)
+            self.port = self._srv.getsockname()[1]
+        else:
+            self.port = connect_port
+        self._stop = False
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
-        try:
-            self.conn, _ = self._srv.accept()
-        except OSError:
-            return
+        if self._srv is not None:
+            try:
+                self.conn, _ = self._srv.accept()
+            except OSError:
+                return
+        else:
+            end = time.monotonic() + 60
+            while not self._stop and time.monotonic() < end:
+                try:
+                    self.conn = socket.create_connection(("127.0.0.1", self.connect_port), timeout=1)
+                    self.conn.settimeout(None)
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            if self.conn is None:
+                return
         while True:
             try:
                 d = self.conn.recv(4096)
@@ -92,7 +128,7 @@ class Uart:
     def write(self, data: bytes | str):
         if isinstance(data, str):
             data = data.encode()
-        for _ in range(100):
+        for _ in range(600):
             if self.conn:
                 break
             time.sleep(0.05)
@@ -120,6 +156,7 @@ class Uart:
         return self.buf.decode("utf-8", "replace")
 
     def close(self):
+        self._stop = True
         for s in (self.conn, self._srv):
             try:
                 s and s.close()
@@ -135,7 +172,7 @@ class Emulator:
 
     def __init__(self, chip_yaml, firmware=None, flash_image=None, devices=None,
                  build_dir=None, gdb_port=None, wait_gdb=False, trace=False,
-                 echo=False, extra_args=(), qemu=None, load="flash"):
+                 echo=False, extra_args=(), qemu=None, load="flash", backend=None):
         self.chip_yaml = chip_yaml
         self.firmware = firmware
         self.flash_image = flash_image
@@ -148,14 +185,86 @@ class Emulator:
         self.extra_args = list(extra_args)
         self.qemu = qemu
         self.load = load          # "flash": download into flash image; "elf": -kernel
+        self.backend = backend or os.environ.get("CHIPEMU_BACKEND", "qemu")
         self.proc = None
         self.uarts = {}
+        self.env = {}
 
     @property
     def uart(self):
         return next(iter(self.uarts.values()))
 
+    def _host_models(self, emu):
+        from . import models
+        self.host_ctx = models.HostContext(self.devices, self.bridge.notify)
+        for p in emu["peripherals"]:
+            if p["model"] == "host":
+                hm = models.create(p, self.host_ctx, project_dir=os.getcwd())
+                self.host_ctx.hosts[p["name"]] = hm
+                self.bridge.hosts[p["name"]] = hm
+        self.hosts = self.host_ctx.hosts
+
+    def _flash_image(self, emu, bdir):
+        img = self.flash_image
+        if self.firmware and self.load == "flash":
+            img = os.path.join(bdir, "flash.img")
+            fl, placed, skipped = image.build(emu, self.firmware, img)
+            if skipped:
+                print(f"[chipemu] note: {len(skipped)} segment(s) outside {fl['name']} not "
+                      "downloaded: " + ", ".join(f"0x{a:x}+{n}" for a, n in skipped),
+                      file=sys.stderr)
+        return img
+
+    def renode_command_line(self):
+        """Renode: the same chip.emu.json, board devices and bridge, run by the
+        chipemu Renode runtime (runtime/renode/ChipEmuPeriph.cs)."""
+        from ..backends import renode as rb
+        emu, jpath, _ = prepare(self.chip_yaml, self.build_dir)
+        self.emu = emu
+        bdir = os.path.dirname(jpath)
+        rdir = os.path.join(bdir, "renode")
+        os.makedirs(rdir, exist_ok=True)
+        files = rb.generate(None, emu, jpath)
+        repl = os.path.join(rdir, f"{emu['name']}.repl")
+        with open(repl, "w") as f:
+            f.write(files[f"{emu['name']}.repl"])
+        self.bridge = Bridge(self.devices)
+        self._host_models(emu)
+        self.env = {"CHIPEMU_BRIDGE_PORT": str(self.bridge.port),
+                    "CHIPEMU_ASYNC_PORT": str(self.bridge.async_port)}
+        L = [f"include @{rb.RUNTIME_CS}", f'mach create "{emu["name"]}"',
+             f"machine LoadPlatformDescription @{repl}"]
+        for p in sorted((p for p in emu["peripherals"] if "uart_index" in p),
+                        key=lambda p: p["uart_index"]):
+            port = free_port()
+            self.uarts[p["name"]] = Uart(p["name"], echo=self.echo, connect_port=port)
+            L += [f'emulation CreateServerSocketTerminal {port} "term_{p["name"]}" false',
+                  f'connector Connect sysbus.{p["name"]} term_{p["name"]}']
+        cpu = emu["cpu"]
+        boot = next(m for m in emu["memory"] if m["kind"] in ("flash", "rom")
+                    and m["base"] <= cpu["reset_vector"] < m["base"] + m["size"])
+        img = self._flash_image(emu, bdir)
+        cpuname = "sysbus.cpu" if cpu["family"] == "m" else "sysbus.cpu0"
+        if img:
+            L.append(f"sysbus LoadBinary @{img} 0x{boot['base']:x}")
+        elif self.firmware:
+            L.append(f"sysbus LoadELF @{os.path.abspath(self.firmware)}")
+        if cpu["family"] == "m":
+            L.append(f"{cpuname} VectorTableOffset 0x{cpu['reset_vector']:x}")
+        else:
+            L.append(f"{cpuname} PC 0x{cpu['reset_vector']:x}")
+        if self.gdb_port:
+            L.append(f"machine StartGdbServer {self.gdb_port}")
+        if not (self.gdb_port and self.wait_gdb):
+            L.append("start")
+        resc = os.path.join(rdir, "run.resc")
+        with open(resc, "w") as f:
+            f.write("\n".join(L) + "\n")
+        return [find_renode(), "--disable-gui", "--console", "--plain", "-e", f"include @{resc}"]
+
     def command_line(self):
+        if self.backend == "renode":
+            return self.renode_command_line()
         emu, jpath, _ = prepare(self.chip_yaml, self.build_dir)
         self.emu = emu
         bdir = os.path.dirname(jpath)
@@ -174,24 +283,8 @@ class Emulator:
         args += ["-chardev", f"socket,id=chipemu,host=127.0.0.1,port={self.bridge.port}",
                  "-chardev", f"socket,id=chipemu-async,host=127.0.0.1,port={self.bridge.async_port}"]
         # peripherals modelled in Python on the PC (model: host)
-        from . import models
-        self.host_ctx = models.HostContext(self.devices, self.bridge.notify)
-        proj = os.path.dirname(os.path.abspath(self.chip_yaml))
-        for p in emu["peripherals"]:
-            if p["model"] == "host":
-                hm = models.create(p, self.host_ctx, project_dir=os.getcwd() or proj)
-                self.host_ctx.hosts[p["name"]] = hm
-                self.bridge.hosts[p["name"]] = hm
-        self.hosts = self.host_ctx.hosts
-
-        img = self.flash_image
-        if self.firmware and self.load == "flash":
-            img = os.path.join(bdir, "flash.img")
-            fl, placed, skipped = image.build(emu, self.firmware, img)
-            if skipped:
-                print(f"[chipemu] note: {len(skipped)} segment(s) outside {fl['name']} not "
-                      "downloaded: " + ", ".join(f"0x{a:x}+{n}" for a, n in skipped),
-                      file=sys.stderr)
+        self._host_models(emu)
+        img = self._flash_image(emu, bdir)
         if img:
             args[2] += f",flash={img}"
         if self.firmware and self.load == "elf":
@@ -205,19 +298,38 @@ class Emulator:
     def start(self):
         args = self.command_line()
         env = dict(os.environ)
+        env.update(self.env)
         if self.trace:
             env["CHIPEMU_TRACE"] = "1"
         self.stderr_lines = []
-        self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        # Renode's console exits on stdin EOF: give it a pipe we never close
+        stdin = subprocess.PIPE if self.backend == "renode" else subprocess.DEVNULL
+        self.proc = subprocess.Popen(args, stdin=stdin, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, env=env)
+        self._running = threading.Event()
         threading.Thread(target=self._pump, daemon=True).start()
+        if self.backend == "renode" and not (self.gdb_port and self.wait_gdb):
+            # Renode compiles the runtime and builds the machine before it runs:
+            # return only once the CPU is actually running, like QEMU
+            if not self._running.wait(120) or self.proc.poll() is not None:
+                tail = "\n".join(self.stderr_lines[-15:])
+                self.stop()
+                raise RuntimeError(f"Renode did not start the machine:\n{tail}")
         return self
 
     def _pump(self):
         for ln in self.proc.stdout:
             s = ln.decode("utf-8", "replace").rstrip()
             self.stderr_lines.append(s)
+            if "Starting emulation" in s:
+                self._running.set()
+            if "There was an error executing command" in s or "Error E" in s:
+                print(s, file=sys.stderr)
             if "terminating on signal" in s:
+                continue
+            if self.backend == "renode" and not self.echo and (
+                    "[INFO]" in s or "[DEBUG]" in s or s.startswith(("Renode,", "(monitor)", "(", "Renode is quitting"))
+                    or "collapse-repeated-log-entries" in s or not s.strip()):
                 continue
             if self.echo or not s.startswith("[chipemu]"):
                 print(s, file=sys.stderr)
