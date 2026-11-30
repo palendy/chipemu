@@ -1,6 +1,6 @@
 # DM4100 Microcontroller — Design Specification (excerpt)
 
-*Fictional sample chip used to demonstrate chipemu. Rev 0.3, pre-silicon.*
+*Fictional sample chip used to demonstrate eac. Rev 0.3, pre-silicon.*
 
 ## 1. Overview
 

@@ -1,4 +1,4 @@
-# chipemu CI: plugin structure, then every example on QEMU (Linux and Windows)
+# eac CI: plugin structure, then every example on QEMU (Linux and Windows)
 # and on Renode (Linux). QEMU is built once per runner and cached.
 name: ci
 on:
@@ -19,7 +19,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi gcc-aarch64-linux-gnu \
             ninja-build meson pkg-config libglib2.0-dev libpixman-1-dev libfdt-dev python3-venv
-      - name: chipemu CLI
+      - name: eac CLI
         run: |
           python3 -m venv .venv && . .venv/bin/activate
           pip install -e .
@@ -31,19 +31,19 @@ jobs:
         with:
           path: qemu-${{ env.QEMU_VERSION }}
           key: qemu-linux-${{ env.QEMU_VERSION }}-${{ hashFiles('runtime/qemu/**') }}
-      - name: Build QEMU with the chipemu machine
+      - name: Build QEMU with the eac machine
         run: |
           [ -d qemu-$QEMU_VERSION ] || { curl -sSL https://download.qemu.org/qemu-$QEMU_VERSION.tar.xz | tar xJ; }
-          chipemu setup-qemu --qemu-src qemu-$QEMU_VERSION
+          eac setup-qemu --qemu-src qemu-$QEMU_VERSION
       - name: Renode
         run: |
           curl -sSL https://builds.renode.io/renode-1.15.3.linux-portable-dotnet.tar.gz | tar xz
-          echo "CHIPEMU_RENODE=$(ls -d $PWD/renode_*/)renode" >> "$GITHUB_ENV"
+          echo "EAC_RENODE=$(ls -d $PWD/renode_*/)renode" >> "$GITHUB_ENV"
       - name: Examples on QEMU and Renode
         run: |
           python3 examples/firmware/stm32f4_discovery/fetch_vendor.py
           for d in firmware/demo_m4 firmware/demo_a53 firmware/stm32f4_discovery acceptance/nx2200/firmware/bringup; do
-            ( cd examples/$d && chipemu build && chipemu test --backend qemu && chipemu test --backend renode )
+            ( cd examples/$d && eac build && eac test --backend qemu && eac test --backend renode )
           done
 
   windows:
@@ -64,13 +64,13 @@ jobs:
             mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-pip
             mingw-w64-ucrt-x86_64-python-yaml mingw-w64-ucrt-x86_64-arm-none-eabi-gcc
             mingw-w64-ucrt-x86_64-arm-none-eabi-newlib
-      - name: chipemu CLI
+      - name: eac CLI
         run: pip install --break-system-packages -e .
       - uses: actions/cache@v4
         with:
           path: qemu-${{ env.QEMU_VERSION }}
           key: qemu-windows-${{ env.QEMU_VERSION }}-${{ hashFiles('runtime/qemu/**') }}
-      - name: Build QEMU with the chipemu machine (MSYS2 / MinGW)
+      - name: Build QEMU with the eac machine (MSYS2 / MinGW)
         run: |
           # roms/ (firmware sources, not needed for the build) holds symlinks
           # that MSYS2 tar cannot create on Windows, so it is left out
@@ -79,11 +79,11 @@ jobs:
             tar xJf qemu.tar.xz --exclude="qemu-$QEMU_VERSION/roms/*" || true
             test -x qemu-$QEMU_VERSION/configure
           fi
-          chipemu setup-qemu --qemu-src qemu-$QEMU_VERSION
+          eac setup-qemu --qemu-src qemu-$QEMU_VERSION
       - name: Cortex-M examples on QEMU for Windows
         run: |
-          chipemu doctor
+          eac doctor
           python examples/firmware/stm32f4_discovery/fetch_vendor.py
           for d in firmware/demo_m4 firmware/stm32f4_discovery acceptance/nx2200/firmware/bringup; do
-            ( cd examples/$d && chipemu build && chipemu test --backend qemu )
+            ( cd examples/$d && eac build && eac test --backend qemu )
           done

@@ -12,4 +12,4 @@ A chip spec is only as trustworthy as its least-sourced value. Firmware engineer
 - No source → `assumed: "<value> because <reason>"`. The reason names what was inferred from what ("PCLK = HCLK because section 4 gives no divider").
 - Reading a table is a source; recalling how "most UARTs" work is not.
 - Two sources disagree → keep the newer one, cite both, and raise it (**interrogate-spec** when it matters).
-- `chipemu gen` collects every `assumed:` into `model-report.md`. That list is the work queue for the design team, not a footnote.
+- `eac gen` collects every `assumed:` into `model-report.md`. That list is the work queue for the design team, not a footnote.

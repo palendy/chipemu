@@ -10,7 +10,7 @@ and (in the tests) the UART peer. LEDs and the user button are GPIO ports.
 import os
 import re
 
-from chipemu.host.devices import GPIOPort, I2CDevice, SPIDevice
+from eac.host.devices import GPIOPort, I2CDevice, SPIDevice
 
 LED4, LED3, LED5, LED6 = 12, 13, 14, 15
 BUTTON = 0

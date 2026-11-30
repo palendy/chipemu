@@ -1,7 +1,7 @@
-# chipemu 구조: pstack에서 가져온 것과 바꾼 것
+# EAC 구조: pstack에서 가져온 것과 바꾼 것
 
 이 문서는 Lauren Tan(poteto)의 pstack(`cursor/plugins` 저장소의 `pstack/`, v0.15.49 기준)을
-소스에서 분석한 결과와, 그 구조를 chipemu에 어떻게 옮겼는지 정리합니다.
+소스에서 분석한 결과와, 그 구조를 eac에 어떻게 옮겼는지 정리합니다.
 
 ## 1. pstack 해부
 
@@ -31,12 +31,12 @@ pstack은 "엄격하게 일하는 엔지니어 한 명"을 스킬 묶음으로 �
 - **구조로 교훈 남기기.** 하네스 트리는 스크립트로 생성하고 CI가 최신 여부를 검사.
 - **사람용 가이드.** `docs/guide/01~10`이 첫 작업부터 야간 실행까지 순서대로 안내.
 
-## 2. chipemu로 옮긴 방식
+## 2. eac로 옮긴 방식
 
-pstack은 "범용 소프트웨어 엔지니어링"이 도메인이고, chipemu는 "실리콘 이전 펌웨어 검증"이
+pstack은 "범용 소프트웨어 엔지니어링"이 도메인이고, eac는 "실리콘 이전 펌웨어 검증"이
 도메인입니다. 골격은 그대로 두고 내용을 도메인에 맞게 바꿨습니다.
 
-| pstack | chipemu | 바꾼 점 |
+| pstack | EAC | 바꾼 점 |
 |---|---|---|
 | `poteto-mode` | `emu-mode` | 정문. 트리거는 "설계 입력 종류 → 추출 스킬", "펌웨어 실패 → triage" 같은 도메인 규칙 |
 | 플레이북 22개 | 플레이북 10개 | 신규 칩, IP 추가, 설계 문서 개정 반영, 펌웨어 이식, 펌웨어 버그, 보드 장치 모델, 회귀 테스트, 조사, 실리콘 대조, 런타임 확장 |
@@ -50,7 +50,7 @@ pstack은 "범용 소프트웨어 엔지니어링"이 도메인이고, chipemu�
 | (없음) | `triage` | 테스트 실패 시 에뮬레이터 결함인지 펌웨어 결함인지 판정 |
 | (없음) | `board-device` | 센서, PMIC, 플래시 데이터시트로 PC 쪽 장치 모델 작성 |
 | `show-me-your-work` | `show-me-your-work` | 그대로. 스펙 결정 기록(TSV) |
-| `setup-pstack` | `setup-chipemu` | 모델 설정에 더해 QEMU 경로, 툴체인(gcc/armclang/armcc) 확인 후 규칙 파일 작성. `chipemu doctor`로 검증 |
+| `setup-pstack` | `setup` | 모델 설정에 더해 QEMU 경로, 툴체인(gcc/armclang/armcc) 확인 후 규칙 파일 작성. `eac doctor`로 검증 |
 | `poteto-help` | `emu-help` | 사람용 라우터. 작업을 시작하지 않고 보낼 프롬프트를 줌 |
 | `create/maintain-verification-skill` | `create-chip-skill`, `maintain-chip-skill` | 칩마다 프로젝트 전용 `emu-<chip>` 스킬과 주변장치별 기능 지도를 생성하고, 설계 문서가 바뀌면 지도를 갱신 |
 | 하네스 생성 + CI 검사 | `scripts/check_plugin.py` | 프런트매터, 스킬 간 참조, 모드의 플레이북 목록과 실제 파일, 원칙 색인과 원칙 스킬이 일치하는지 검사 |
@@ -58,16 +58,16 @@ pstack은 "범용 소프트웨어 엔지니어링"이 도메인이고, chipemu�
 
 가져오지 않은 것과 이유:
 
-- Cursor 전용 기능(자동화, Bugbot, 클라우드 에이전트)과 Cursor용 하네스 생성: chipemu는 Claude Code를 직접 대상으로 함.
+- Cursor 전용 기능(자동화, Bugbot, 클라우드 에이전트)과 Cursor용 하네스 생성: eac는 Claude Code를 직접 대상으로 함.
 - PR 운영 플레이북(babysit, shipping, autopilot): 펌웨어 팀의 저장소 운영 방식이 정해지면 추가할 영역. 지금은 범위 밖.
 - 글쓰기 스킬(unslop, technical-writing, no-comments): 모드의 "답변 쓰기" 규칙으로 축약.
 
 ## 3. 결정과 근거
 
-- **정문 하나.** 사용자는 `/chipemu:emu-mode <할 일>`만 기억하면 됩니다. pstack에서 가장 효과가
+- **정문 하나.** 사용자는 `/eac:emu-mode <할 일>`만 기억하면 됩니다. pstack에서 가장 효과가
   큰 장치가 이것이라고 판단했습니다. 나머지 스킬은 모드가 단계에 따라 부릅니다.
 - **스킬은 마크다운, 판단이 필요 없는 일은 CLI.** pstack의 "Build the Lever" 원칙대로, 반복 작업은
-  `chipemu` 명령(validate, gen, diff, doctor, test)으로 만들고 스킬은 그 명령을 언제 왜 쓰는지만 적습니다.
+  `eac` 명령(validate, gen, diff, doctor, test)으로 만들고 스킬은 그 명령을 언제 왜 쓰는지만 적습니다.
 - **원칙 수를 줄임.** 24개를 그대로 옮기면 펌웨어 엔지니어에게 맞지 않는 항목(타입 시스템, React 등)이
   섞입니다. 도메인에서 실제로 결정을 바꾸는 것만 남겼습니다.
 
@@ -79,12 +79,12 @@ pstack은 "범용 소프트웨어 엔지니어링"이 도메인이고, chipemu�
   rc_w0 비트, FPU/우선순위 비트 수)를 실제 ST 예제가 멈추는 지점에서 찾았습니다.
 - **역할 확장 세 가지.** `mirrors`(제어 비트를 따라가는 상태 비트: PLL ready 등), `irq_sources`(모델이
   모르는 추가 인터럽트 조건), `w0c`(0을 써서 지우는 플래그). 모두 두 실행기에 같은 의미로 구현했습니다.
-- **`model: host`.** 역할로 표현할 수 없는 상태 기계는 Python 클래스 하나(`chipemu/host/models/`)로
+- **`model: host`.** 역할로 표현할 수 없는 상태 기계는 Python 클래스 하나(`eac/host/models/`)로
   씁니다. 에뮬레이터는 레지스터 읽기/쓰기를 브리지로 넘기고, 모델은 IRQ 선 상태를 돌려줍니다. PC 쪽
   이벤트(버튼 누름)는 비동기 소켓으로 에뮬레이터에 알립니다. STM32 I2C v1과 EXTI가 이 방식입니다.
-- **Renode 런타임.** `runtime/renode/ChipEmuPeriph.cs`는 QEMU 런타임과 같은 JSON, 같은 브리지 프로토콜을
+- **Renode 런타임.** `runtime/renode/EacPeriph.cs`는 QEMU 런타임과 같은 JSON, 같은 브리지 프로토콜을
   씁니다. Renode가 `include`할 때 컴파일하므로 Renode 재빌드가 없습니다. 역할 순서는
-  `chipemu/roles.py`, QEMU 헤더, C#에서 같아야 하며 `scripts/check_plugin.py`가 검사합니다.
+  `eac/roles.py`, QEMU 헤더, C#에서 같아야 하며 `scripts/check_plugin.py`가 검사합니다.
 - **정문 모드 실증.** 플러그인만 설치한 새 Claude 세션에 일부러 함정(IRQ 번호 모순, 극성이 반대인
   상태 비트, 클럭 분주)을 넣은 가상 칩 데이터시트를 주고, 사람 개입 없이 칩 정의, 펌웨어, 테스트까지
   만들게 한 뒤 결과를 따로 검증했습니다. 결과는 README의 "확인한 것"에 있습니다.

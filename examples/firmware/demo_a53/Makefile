@@ -1,6 +1,6 @@
-# DA5300 demo firmware (AArch64). Built through `chipemu build`.
+# DA5300 demo firmware (AArch64). Built through `eac build`.
 CHIP     ?= demo_a53
-CHIP_INC ?= build/chipemu
+CHIP_INC ?= build/eac
 ARCH     = a64
 CPU      = cortex-a53
 LDSCRIPT = link.ld

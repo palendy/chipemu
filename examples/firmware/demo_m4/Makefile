@@ -1,7 +1,7 @@
-# DM4100 demo firmware. Normally built through `chipemu build`, which passes
+# DM4100 demo firmware. Normally built through `eac build`, which passes
 # TOOLCHAIN, TOOLCHAIN_PATH, CHIP and CHIP_INC (dir of the generated header).
 CHIP     ?= demo_m4
-CHIP_INC ?= build/chipemu
+CHIP_INC ?= build/eac
 ARCH     = m
 CPU      = cortex-m4
 LDSCRIPT = link.ld

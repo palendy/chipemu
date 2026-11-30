@@ -1,5 +1,5 @@
 """Step 2: TICK interrupt (IRQn 11) blinks LED1 (PORT0 pin 5)."""
-from chipemu.host import Emulator
+from eac.host import Emulator
 
 LED1 = 5
 

@@ -6,7 +6,7 @@ cannot observe (LED1 pin direction, TICK control)."""
 import os
 import re
 
-from chipemu.host import Emulator
+from eac.host import Emulator
 
 
 def test_no_unmodelled_access_and_setup_writes(project):
@@ -14,7 +14,7 @@ def test_no_unmodelled_access_and_setup_writes(project):
                   build_dir=project.build_dir, trace=True) as emu:
         emu.uart.expect(r"TEMP WHO_AM_I=0xA1 OK", timeout=10)
         emu.uart.expect(r"tick=3 ", timeout=5)
-    trace = [ln for ln in emu.stderr_lines if ln.startswith("[chipemu]")]
+    trace = [ln for ln in emu.stderr_lines if ln.startswith("[eac]")]
     log = os.path.join(project.dir, "evidence", "trace.log")
     os.makedirs(os.path.dirname(log), exist_ok=True)
     with open(log, "w") as f:
@@ -25,7 +25,7 @@ def test_no_unmodelled_access_and_setup_writes(project):
     assert not bad, "unmodelled accesses:\n" + "\n".join(bad[:10])
 
     def wrote(periph, reg, value):
-        rx = re.compile(rf"\[chipemu\] {periph} W {reg}\s+<- 0x{value:08x}$")
+        rx = re.compile(rf"\[eac\] {periph} W {reg}\s+<- 0x{value:08x}$")
         return any(rx.search(ln) for ln in trace)
 
     assert wrote("PORT0", "DIR", 1 << 5), "LED1 pin 5 was never set as output (DIR)"

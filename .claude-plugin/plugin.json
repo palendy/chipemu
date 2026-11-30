@@ -1,7 +1,18 @@
 {
-  "name": "chipemu",
-  "version": "0.3.0",
-  "description": "Turn Arm Cortex-M/Cortex-A chip design docs, IP-XACT or RTL into a PC emulator, then build, download, run, test and debug firmware on it before silicon.",
-  "author": { "name": "jh" },
-  "keywords": ["firmware", "emulator", "qemu", "pre-silicon", "cortex-m", "cortex-a"]
+  "name": "eac",
+  "version": "0.4.0",
+  "description": "Emulate Any Chip (EAC): turn Arm Cortex-M/Cortex-A chip RTL, design docs or IP-XACT into a PC emulator; build, download, run, test and debug firmware on it before silicon, and check the emulator against the RTL (cosim).",
+  "author": {
+    "name": "jh"
+  },
+  "keywords": [
+    "firmware",
+    "emulator",
+    "qemu",
+    "pre-silicon",
+    "cortex-m",
+    "cortex-a",
+    "rtl",
+    "cosim"
+  ]
 }

@@ -1,6 +1,6 @@
-/* chipemu demo firmware: identical for DM4100 (Cortex-M4) and DA5300 (Cortex-A53).
+/* eac demo firmware: identical for DM4100 (Cortex-M4) and DA5300 (Cortex-A53).
  * Exercises interrupts, GPIO, I2C, SPI and eMMC against devices that the PC
- * provides through the chipemu host bridge, then offers a tiny UART shell. */
+ * provides through the eac host bridge, then offers a tiny UART shell. */
 #include <stdint.h>
 #include "platform.h"
 #include "drivers.h"
@@ -155,7 +155,7 @@ static void shell(void)
 int main(void)
 {
     plat_init();
-    puts_("\r\n== chipemu demo firmware on " CHIP_NAME " (" CHIP_CORE ") ==\r\n");
+    puts_("\r\n== eac demo firmware on " CHIP_NAME " (" CHIP_CORE ") ==\r\n");
     puts_("chipid=0x"); put_hex(SYSCTRL_CHIPID, 8);
     puts_(" bootmode="); put_dec(SYSCTRL_BOOTMODE); puts_("\r\n");
     SYSCTRL_CLKEN = 0x3F;

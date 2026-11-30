@@ -8,7 +8,7 @@ ts	phase	decision	why	evidence	result
 2026-11-30T12:10:00Z	2 chip	PCLKDIV writes do not rescale TICK	Model has no cross-block clock link	chip.yaml TICK assumed	assumed
 2026-11-30T12:11:00Z	3 SYSCON	model generic	ID/divider/reset-cause registers with no bus behaviour	DS §4	test green
 2026-11-30T12:11:00Z	3 UART0	model uart; tx_ready not bound	STAT.TXBUSY is active-high busy, opposite of tx_ready; unbound it reads 0 = not busy	DS §5 STAT row; spec-format.md model table	test green
-2026-11-30T12:11:00Z	3 TICK	model timer; periodic not bound, ONESHOT=1 not modelled	CTRL.ONESHOT is the inverse of the periodic role; bring-up firmware runs periodic only; runtime change is outside this directory	DS §6; chipemu-periph.c ce_timer_periodic	assumed
+2026-11-30T12:11:00Z	3 TICK	model timer; periodic not bound, ONESHOT=1 not modelled	CTRL.ONESHOT is the inverse of the periodic role; bring-up firmware runs periodic only; runtime change is outside this directory	DS §6; eac-periph.c ce_timer_periodic	assumed
 2026-11-30T12:11:00Z	3 PORT0	model gpio with out/in/dir/set/clr	Register table maps one to one	DS §7	test green
 2026-11-30T12:11:00Z	3 TWI0	model i2c; read_dir = ADDR.RD (bit7)	Datasheet puts the R/W bit in ADDR, not CMD	DS §8 ADDR row	test green
 2026-11-30T12:12:00Z	4 gen	validate: 0 errors, 3 warnings (unbound tx_ready, periodic, prescale), 20 assumptions	Each warning is a deliberate unbound role	build/model-report.md	validated
@@ -17,5 +17,5 @@ ts	phase	decision	why	evidence	result
 2026-11-30T12:17:00Z	5 audit	Cited DS §2 on each IP size 0x1000; sharpened RXAVAIL/FIFO, DIR, DIN notes; added VALUE-while-stopped and LOAD=0 notes	Interrogator found the sizes uncited and four notes that understated a known deviation	ip/nx_*.yaml; validate now reports 22 assumptions	validated
 2026-11-30T12:14:00Z	6 bring-up	Board: EvkTempSensor at 0x48 on TWI0, GPIOPort on PORT0	EVK section of the datasheet	DS §9; firmware/bringup/devices.py	test green
 2026-11-30T12:14:00Z	6 bring-up	Sensor: signed 16-bit temperature, auto-increment pointer, no writable registers	Datasheet names no part and no protocol detail	DS §9 (silent)	assumed
-2026-11-30T12:14:00Z	6 bring-up	Console, then TICK IRQ + LED1, then TWI0, one test file per step	Bring-up order	firmware/bringup/evidence/chipemu-test.log	test green
+2026-11-30T12:14:00Z	6 bring-up	Console, then TICK IRQ + LED1, then TWI0, one test file per step	Bring-up order	firmware/bringup/evidence/eac-test.log	test green
 2026-11-30T12:15:00Z	6 bring-up	Added trace test: 0 unmodelled accesses, DIR/LOAD/CTRL/BAUD writes checked	LED toggles are visible to the board even with DIR=0, so DIR needed its own check	firmware/bringup/tests/test_4_trace.py; evidence/trace.log	test green

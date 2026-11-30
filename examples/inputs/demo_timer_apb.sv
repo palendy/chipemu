@@ -1,4 +1,4 @@
-// DEMO_TIMER APB register block (sample RTL for `chipemu rtl-scan`)
+// DEMO_TIMER APB register block (sample RTL for `eac rtl-scan`)
 module demo_timer_regs (
   input  logic        pclk, presetn, psel, penable, pwrite,
   input  logic [11:0] paddr,

@@ -1,6 +1,6 @@
 """Step 3: TWI0 reads WHO_AM_I (0x0F) of the temperature sensor at 0x48."""
-from chipemu.host import Emulator
-from chipemu.host.devices import GPIOPort
+from eac.host import Emulator
+from eac.host.devices import GPIOPort
 
 
 def test_whoami_over_twi0(project):

@@ -1,14 +1,14 @@
 """Host-side tests: boot the firmware on the emulated DM4100 and check it."""
 import os
 
-from chipemu.host import Emulator
+from eac.host import Emulator
 
 
 def test_selftest_and_shell(project):
     devs = project.devices()
     with Emulator(project.chip, firmware=project.p("firmware"), devices=devs,
                   build_dir=project.build_dir) as emu:
-        emu.uart.expect(r"== chipemu demo firmware on demo_m4", timeout=10)
+        emu.uart.expect(r"== eac demo firmware on demo_m4", timeout=10)
         emu.uart.expect(r"chipid=0x4D410001")
         emu.uart.expect(r"ALL TESTS PASSED", timeout=20)
 

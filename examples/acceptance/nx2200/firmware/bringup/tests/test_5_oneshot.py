@@ -1,6 +1,6 @@
 """ONESHOT=1 (bound as periodic: "!CTRL.ONESHOT"): exactly one TF event."""
 import os, subprocess, time
-from chipemu.host import Emulator
+from eac.host import Emulator
 
 
 def test_oneshot_fires_once(project):

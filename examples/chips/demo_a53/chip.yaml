@@ -1,4 +1,4 @@
-# chipemu chip description for DA5300 (examples/chips/demo_a53/design-doc.md)
+# eac chip description for DA5300 (examples/chips/demo_a53/design-doc.md)
 chip:
   name: demo_a53
   title: DA5300 application processor

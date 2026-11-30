@@ -19,12 +19,12 @@
 진짜 제약입니다.
 
 ```text
-/chipemu:emu-mode docs/DM4100_spec_r0.3.pdf 로 에뮬레이터를 만들어줘. 예시 펌웨어가 타이머 인터럽트까지
+/eac:emu-mode docs/DM4100_spec_r0.3.pdf 로 에뮬레이터를 만들어줘. 예시 펌웨어가 타이머 인터럽트까지
 돌면 완료. 문서에 없는 값은 가정으로 표시만 하고 묻지 마.
 ```
 
 ```text
-/chipemu:emu-mode fw/sensor_hub 펌웨어를 수정 없이 올려줘. "SENSOR HUB READY" 배너가 나오면 완료.
+/eac:emu-mode fw/sensor_hub 펌웨어를 수정 없이 올려줘. "SENSOR HUB READY" 배너가 나오면 완료.
 ```
 
 모드는 문서에 없는 사실을 질문으로 멈추지 않고 `assumed:`로 표시한 뒤 계속합니다. 마지막 답변에

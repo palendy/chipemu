@@ -1,4 +1,4 @@
-# chipemu chip description for the NX2200 "Nexa" IoT microcontroller.
+# eac chip description for the NX2200 "Nexa" IoT microcontroller.
 # Source for every value: docs/NX2200-datasheet.md (Preliminary datasheet, rev 0.7),
 # cited below as DS §<section>. Anything the datasheet does not state is `assumed:`.
 chip:

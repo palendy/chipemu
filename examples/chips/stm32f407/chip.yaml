@@ -1,4 +1,4 @@
-# chipemu chip description for ST STM32F407 (the chip on the STM32F4-Discovery board).
+# eac chip description for ST STM32F407 (the chip on the STM32F4-Discovery board).
 #
 # Every peripheral, register, field, offset and reset value comes from ST's
 # CMSIS-SVD file (vendor/STM32F407.svd, fetched by
@@ -26,7 +26,7 @@ cpu:
   bitband: true                # [HDR] PERIPH_BB_BASE/SRAM1_BB_BASE; HAL uses RCC_CR_PLLON_BB
   assumed: >-
     The CPU and bus clocks are fixed at the values ST's examples configure
-    (SYSCLK 168 MHz, APB1 timers 84 MHz). chipemu has no clock-tree model, so a
+    (SYSCLK 168 MHz, APB1 timers 84 MHz). eac has no clock-tree model, so a
     firmware that programs a different PLL setting still runs at these rates.
     [SVD] says fpuPresent=false and nvicPrioBits=3; [HDR] says __FPU_PRESENT=1 and
     __NVIC_PRIO_BITS=4. The header is what the firmware is built with and matches
@@ -108,7 +108,7 @@ peripherals:
 
   # The I2C v1 block is an event-driven state machine (SB/ADDR/ADD10/BTF/TXE/RXNE,
   # SR1-then-SR2 read to clear ADDR) that roles cannot express. It runs as a
-  # Python model on the PC instead (chipemu/host/models/stm32.py).
+  # Python model on the PC instead (eac/host/models/stm32.py).
   - name: I2C1
     model: host
     host_model: stm32_i2c_v1

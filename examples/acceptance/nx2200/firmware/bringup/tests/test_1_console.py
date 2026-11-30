@@ -1,5 +1,5 @@
 """Step 1: reset, vector fetch and UART0 console. Banner carries SYSCON.CHIPID."""
-from chipemu.host import Emulator
+from eac.host import Emulator
 
 
 def test_boot_banner_with_chipid(project):

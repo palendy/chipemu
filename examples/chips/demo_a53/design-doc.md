@@ -1,6 +1,6 @@
 # DA5300 Application Processor — Design Specification (excerpt)
 
-*Fictional sample chip used to demonstrate chipemu. Rev 0.2, pre-silicon.*
+*Fictional sample chip used to demonstrate eac. Rev 0.2, pre-silicon.*
 
 ## 1. Overview
 

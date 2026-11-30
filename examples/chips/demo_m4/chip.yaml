@@ -1,4 +1,4 @@
-# chipemu chip description for DM4100 (examples/chips/demo_m4/design-doc.md)
+# eac chip description for DM4100 (examples/chips/demo_m4/design-doc.md)
 # Anything not stated in the design document is marked `assumed:` and shows
 # up in build/<chip>/model-report.md for review.
 chip:

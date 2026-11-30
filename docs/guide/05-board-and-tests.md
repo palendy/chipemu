@@ -24,4 +24,4 @@ with Emulator(project.chip, firmware=fw, devices=devs) as emu:
     assert devs["GPIO0"].toggles(3) >= 6
 ```
 
-CI에서는 QEMU를 한 번 빌드해 캐시하고, 커밋마다 `chipemu build && chipemu test`만 돌립니다.
+CI에서는 QEMU를 한 번 빌드해 캐시하고, 커밋마다 `eac build && eac test`만 돌립니다.

@@ -1,11 +1,11 @@
 """Virtual board for DA5300: the devices wired to the chip's pins.
 
-`chipemu run` / `chipemu test` call make_devices(); the emulator forwards
+`eac run` / `eac test` call make_devices(); the emulator forwards
 every I2C/SPI/eMMC/GPIO transaction of the firmware to these objects.
 """
 import os
 
-from chipemu.host.devices import EMMC, GPIOPort, I2CEeprom, SPINorFlash
+from eac.host.devices import EMMC, GPIOPort, I2CEeprom, SPINorFlash
 
 
 def make_devices():

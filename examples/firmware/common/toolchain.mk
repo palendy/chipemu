@@ -1,4 +1,4 @@
-# Toolchain selection for chipemu example firmware.
+# Toolchain selection for eac example firmware.
 #   make TOOLCHAIN=gcc|armclang|armcc [TOOLCHAIN_PATH=/opt/arm/bin]
 # The chip port Makefile sets ARCH (m | a64), CPU, LDSCRIPT (GNU) and SCATTER (armlink).
 TOOLCHAIN ?= gcc

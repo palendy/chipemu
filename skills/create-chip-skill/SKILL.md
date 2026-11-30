@@ -10,14 +10,14 @@ Adapted from pstack's create-verification-skill. The output is read cold by an a
 
 ## 1. Interview the project, not the user
 
-From the repository: chip.yaml path, firmware projects (`chipemu.yaml` files), toolchain, `devices.py`, existing tests, where the console prints its banner, the shell commands the firmware accepts, and which peripherals the firmware uses.
+From the repository: chip.yaml path, firmware projects (`eac.yaml` files), toolchain, `devices.py`, existing tests, where the console prints its banner, the shell commands the firmware accepts, and which peripherals the firmware uses.
 
 ## 2. Generate `.claude/skills/emu-<chip>/SKILL.md`
 
 Frontmatter: `name: emu-<chip>` and a description naming the chip, the firmware, and when to use it. Sections, each filled from step 1:
 
-- **Launch:** `chipemu build`, `chipemu flash`, `chipemu run` with the exact project path; the banner that means ready.
-- **Doctor:** `chipemu doctor` plus `chipemu validate <chip.yaml>`.
+- **Launch:** `eac build`, `eac flash`, `eac run` with the exact project path; the banner that means ready.
+- **Doctor:** `eac doctor` plus `eac validate <chip.yaml>`.
 - **Drive:** console commands, GPIO inputs, device state to set in `devices.py`, and a minimal `Emulator(...)` snippet for host tests.
 - **Evidence:** what to paste (console lines, device state asserts, GDB transcript), where logs go.
 - **Cleanup:** emulator processes are children of the test; no global kills. Device images under `build/` may be deleted; evidence logs may not.

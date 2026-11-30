@@ -14,9 +14,9 @@ Scope: the files the user names, else every chip/IP YAML changed on the branch. 
 
 ## Fan out
 
-Spawn one adversary per entry of the `interrogate reviewers` line in `~/.claude/rules/chipemu.md` (default: `fable` high, `opus` high, session model), each as `chipemu:spec-auditor` with this brief:
+Spawn one adversary per entry of the `interrogate reviewers` line in `~/.claude/rules/eac.md` (default: `fable` high, `opus` high, session model), each as `eac:spec-auditor` with this brief:
 
-> Break this spec. For each value you believe is wrong, prove it: quote the source passage or RTL lines that contradict it, or run a probe (a firmware snippet or host test under `chipemu run`/`chipemu test`) whose output shows the emulator diverging from what the source requires. Report each finding with the spec location, the quote or command, its output, and what the source requires. Leave out anything you could not prove. No findings is a valid result.
+> Break this spec. For each value you believe is wrong, prove it: quote the source passage or RTL lines that contradict it, or run a probe (a firmware snippet or host test under `eac run`/`eac test`) whose output shows the emulator diverging from what the source requires. Report each finding with the spec location, the quote or command, its output, and what the source requires. Leave out anything you could not prove. No findings is a valid result.
 
 ## Verify
 

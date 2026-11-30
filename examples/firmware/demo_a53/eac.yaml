@@ -1,0 +1,8 @@
+# eac project file for the DA5300 firmware
+chip: ../../chips/demo_a53/chip.yaml
+toolchain: gcc            # gcc | armclang | armcc  (or --toolchain / EAC_TOOLCHAIN)
+toolchain_path: ""        # e.g. C:/ArmCompilerforEmbedded6/bin if not on PATH
+build: make
+firmware: build/fw.elf
+devices: devices.py       # what hangs off the chip's buses on the virtual board
+tests: tests/test_*.py

@@ -8,7 +8,7 @@ import re
 import sys
 import time
 
-from chipemu.host import Emulator
+from eac.host import Emulator
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)

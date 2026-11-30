@@ -14,7 +14,7 @@ Columns, one line per cell:
 - `phase` playbook step or block name.
 - `decision` what was chosen, one line ("I2C0 irq = 3").
 - `why` plain words ("interrupt table row I2C0").
-- `evidence` a pointer: `design-doc.md §3 table`, `rtl/soc_top.sv:212`, `chipemu test` log path, commit SHA.
+- `evidence` a pointer: `design-doc.md §3 table`, `rtl/soc_top.sv:212`, `eac test` log path, commit SHA.
 - `result` `validated`, `test green`, `assumed`, `reverted`, `open`.
 
 Write rows as decisions land, not at the end. Commit the log with the spec when a reviewer needs it.

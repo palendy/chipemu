@@ -1,6 +1,6 @@
 # Extracting a register map from RTL
 
-1. `chipemu rtl-scan <files>` lists offsets from `localparam ADDR_*`, `` `define *_OFFSET ``
+1. `eac rtl-scan <files>` lists offsets from `localparam ADDR_*`, `` `define *_OFFSET ``
    and read-mux `case` items. Treat it as a checklist, not the answer.
 2. Find the bus slave (APB/AHB/AXI-Lite) register block. For each register, read:
    - **write decode** (`if (pwrite && paddr == X) reg <= pwdata[..]`): writable bits -> `rw`

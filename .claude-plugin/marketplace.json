@@ -1,11 +1,13 @@
 {
-  "name": "chipemu",
-  "owner": { "name": "palendy" },
+  "name": "eac",
+  "owner": {
+    "name": "palendy"
+  },
   "plugins": [
     {
-      "name": "chipemu",
+      "name": "eac",
       "source": "./",
-      "description": "Turn Arm Cortex-M/Cortex-A design docs, IP-XACT or RTL into a PC emulator and build, download, run, test and debug firmware on it before silicon."
+      "description": "Emulate Any Chip (EAC): Arm Cortex-M/Cortex-A RTL, design docs or IP-XACT into a PC emulator for pre-silicon firmware, checked against the RTL."
     }
   ]
 }

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Structural checks for the chipemu plugin (run in CI and before every commit).
+"""Structural checks for the eac plugin (run in CI and before every commit).
 
 - every skill/agent has frontmatter whose name matches its folder/file
-- every skill except setup-chipemu is disable-model-invocation (emu-mode routes them)
+- every skill except setup is disable-model-invocation (emu-mode routes them)
 - emu-mode's playbook list == files in emu-mode/playbooks/
 - emu-mode's principle index == principle-* skill folders
 - every **bold-kebab** reference names an existing skill; every **Bold Title** a playbook or principle
 - relative markdown links resolve
-- role order in chipemu/roles.py == CERole enum == chipemu_role_names in the QEMU runtime
+- role order in eac/roles.py == CERole enum == eac_role_names in the QEMU runtime
 """
 import pathlib
 import re
@@ -48,7 +48,7 @@ for name in sorted(skills):
         err(f"skills/{name}: frontmatter name {fm.get('name')!r}")
     if not fm.get("description"):
         err(f"skills/{name}: no description")
-    if name != "setup-chipemu" and fm.get("disable-model-invocation") != "true":
+    if name != "setup" and fm.get("disable-model-invocation") != "true":
         err(f"skills/{name}: must set disable-model-invocation: true")
 
 for a in (ROOT / "agents").glob("*.md"):
@@ -98,14 +98,14 @@ for md in DOCS:
         if ref not in playbook_titles:
             err(f"{rel}: playbook **{ref}** does not exist")
 
-py_roles = re.search(r"ROLES = \[(.*?)\]", (ROOT / "chipemu" / "roles.py").read_text(), re.S).group(1)
+py_roles = re.search(r"ROLES = \[(.*?)\]", (ROOT / "eac" / "roles.py").read_text(), re.S).group(1)
 py_roles = re.findall(r'"(\w+)"', py_roles)
-h = (ROOT / "runtime" / "qemu" / "chipemu.h").read_text()
+h = (ROOT / "runtime" / "qemu" / "eac.h").read_text()
 enum = re.search(r"typedef enum \{\s*/\* uart \*/(.*?)CE_R__COUNT", h, re.S).group(1)
 enum = [e.lower() for e in re.findall(r"CE_R_(\w+)", enum)]
-c = (ROOT / "runtime" / "qemu" / "chipemu-machine.c").read_text()
-names = re.findall(r'"(\w+)"', re.search(r"chipemu_role_names\[CE_R__COUNT\] = \{(.*?)\};", c, re.S).group(1))
-cs = (ROOT / "runtime" / "renode" / "ChipEmuPeriph.cs").read_text()
+c = (ROOT / "runtime" / "qemu" / "eac-machine.c").read_text()
+names = re.findall(r'"(\w+)"', re.search(r"eac_role_names\[CE_R__COUNT\] = \{(.*?)\};", c, re.S).group(1))
+cs = (ROOT / "runtime" / "renode" / "EacPeriph.cs").read_text()
 cs_names = re.findall(r'"(\w+)"', re.search(r"RoleNames = \{(.*?)\};", cs, re.S).group(1))
 if not (py_roles == enum == names == cs_names):
     err(f"role order differs: roles.py={len(py_roles)} enum={len(enum)} qemu={len(names)} renode={len(cs_names)}; "

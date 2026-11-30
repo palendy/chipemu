@@ -1,6 +1,6 @@
 ---
 name: spec-from-docs
-description: "Extract a chipemu chip or IP description from design documents, datasheets, IP specs or vendor headers (PDF, Word, Markdown, Confluence export, C header), with a source on every value. Use for /spec-from-docs or when the emu-mode New chip / Add an IP block playbook routes here."
+description: "Extract an EAC chip or IP description from design documents, datasheets, IP specs or vendor headers (PDF, Word, Markdown, Confluence export, C header), with a source on every value. Use for /spec-from-docs or when the emu-mode New chip / Add an IP block playbook routes here."
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,7 @@ Open a todo list with one entry per phase before reading anything: Locate, Chip 
 
 ## Phase B: Chip level
 
-Write `chip`, `cpu`, `memory` and the peripheral instance list in `chip.yaml` (format: `../emu-mode/references/spec-format.md`). Convert IRQ numbers to the chipemu convention (Cortex-M: IRQn from 0; Cortex-A: GIC INTID, SPI n = 32 + n) and cite the table. A peripheral without an interrupt line has no `irq`.
+Write `chip`, `cpu`, `memory` and the peripheral instance list in `chip.yaml` (format: `../emu-mode/references/spec-format.md`). Convert IRQ numbers to the EAC convention (Cortex-M: IRQn from 0; Cortex-A: GIC INTID, SPI n = 32 + n) and cite the table. A peripheral without an interrupt line has no `irq`.
 
 ## Phase C: Blocks
 
@@ -30,4 +30,4 @@ Per block (fan out with **swarm** when there are more than three new blocks):
 
 ## Phase D: Check
 
-`chipemu validate` with no errors, `chipemu gen`, and a spot check of three random registers per block against the document by a fresh read. Report what you could not find as `assumed:` items.
+`eac validate` with no errors, `eac gen`, and a spot check of three random registers per block against the document by a fresh read. Report what you could not find as `assumed:` items.

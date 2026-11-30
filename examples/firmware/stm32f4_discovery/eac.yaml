@@ -1,0 +1,8 @@
+# eac project: ST's own STM32F4-Discovery examples on the emulated STM32F407
+chip: ../../chips/stm32f407/chip.yaml
+toolchain: gcc
+toolchain_path: ""
+build: make
+firmware: build/TIM_TimeBase.elf      # `eac run build/<Example>.elf` for the others
+devices: devices.py
+tests: tests/test_*.py

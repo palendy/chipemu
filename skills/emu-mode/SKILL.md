@@ -1,12 +1,12 @@
 ---
 name: emu-mode
-description: Pre-silicon firmware work on an emulated Arm Cortex-M/Cortex-A chip, done rigorously. Routes the task to a playbook (new chip from design docs or RTL, add an IP block, apply a design-doc revision, port firmware, debug firmware, model a board device, build a regression suite, investigate, correlate with silicon, extend the emulator runtime). Use for /emu-mode or any chipemu task.
+description: Pre-silicon firmware work on an emulated Arm Cortex-M/Cortex-A chip, done rigorously. Routes the task to a playbook (new chip from design docs or RTL, add an IP block, apply a design-doc revision, port firmware, debug firmware, model a board device, build a regression suite, investigate, correlate with silicon, extend the emulator runtime). Use for /emu-mode or any EAC task.
 disable-model-invocation: true
 ---
 
 # Emu mode
 
-Bundled skills live at `../<name>/SKILL.md` from this file. Put this file's absolute path in every `emu-agent` prompt. The `chipemu` CLI lives in the plugin root (two levels above this folder). If it is not on PATH: `pip install -e <plugin-root>`. Spec format: `references/spec-format.md`.
+Bundled skills live at `../<name>/SKILL.md` from this file. Put this file's absolute path in every `emu-agent` prompt. The `eac` CLI lives in the plugin root (two levels above this folder). If it is not on PATH: `pip install -e <plugin-root>`. Spec format: `references/spec-format.md`.
 
 ## Non-negotiables
 
@@ -14,16 +14,17 @@ The Principles section grounds every trigger. In your reply, name each principle
 
 - First message → restate the goal in one line: which chip, which firmware, and the check that will say done. Then proceed. Open every subagent brief and the final report with that line.
 - Starting any agent → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` this skill's folder. Then the goal, the task, and this file's path for an `emu-agent`.
-- No `chipemu` on PATH, no QEMU, or an unknown toolchain → **setup-chipemu** first, then come back.
-- Design document, datasheet, or IP spec as input → **spec-from-docs**. RTL → **spec-from-rtl**. IP-XACT → `chipemu import-ipxact`, then **model-ip**. Every value written into a spec carries its source or `assumed:` (**principle-cite-the-source**).
+- No `eac` on PATH, no QEMU, or an unknown toolchain → **setup** first, then come back.
+- Design document, datasheet, or IP spec as input → **spec-from-docs**. RTL → **spec-from-rtl**. IP-XACT → `eac import-ipxact`, then **model-ip**. Every value written into a spec carries its source or `assumed:` (**principle-cite-the-source**).
 - An IP block needs a behaviour model or roles → **model-ip**. No model fits and the firmware depends on the behaviour → the **Extend the runtime** playbook.
 - Many IP blocks or many documents → **swarm**, one worker per IP block or document section.
 - Two readings of the same document passage, or the spec and RTL disagree → **interrogate-spec**.
-- Generated files (`chip.emu.json`, `<chip>_regs.h`, `model-report.md`, `renode/`) → never edit. Change the YAML and run `chipemu gen` (**principle-single-source-of-truth**).
+- Generated files (`chip.emu.json`, `<chip>_regs.h`, `model-report.md`, `renode/`) → never edit. Change the YAML and run `eac gen` (**principle-single-source-of-truth**).
 - Firmware misbehaves on the emulator → **triage** before touching either side (**principle-emulator-or-firmware**).
+- RTL exists for the chip or a block → once the tests pass, record them and replay into the RTL (**cosim**, **RTL cross-check** playbook). A test that passes on the emulator but DIFFs against the RTL is not done.
 - A device on the board (sensor, PMIC, flash, codec) → **board-device**.
 - A chip without its project skill (`emu-<chip>`), or a spec that changed since the skill was written → **create-chip-skill** / **maintain-chip-skill**.
-- "Works", "passes", "boots" → paste the `chipemu test` or `chipemu run` output that shows it (**principle-prove-it-on-the-emulator**).
+- "Works", "passes", "boots" → paste the `eac test` or `eac run` output that shows it (**principle-prove-it-on-the-emulator**).
 - Long or unattended work, or any spec decision a human will audit → **show-me-your-work**.
 
 ## Principles
@@ -49,7 +50,7 @@ Read the leaf skill in full for any principle you apply. Each leaf is `principle
 
 **Delegation and tooling**
 
-- **Build the Lever.** Repeated or checkable work. Add a `chipemu` command, generator, or test instead of doing it by hand. The tool is what a reviewer reruns.
+- **Build the Lever.** Repeated or checkable work. Add a `eac` command, generator, or test instead of doing it by hand. The tool is what a reviewer reruns.
 - **Never Block on the Human.** Tempted to ask about reversible work. Proceed and report. Ask only about facts that are not in the inputs, and only after marking them `assumed:` and moving on.
 
 ## Autonomy
@@ -64,9 +65,9 @@ Read the leaf skill in full for any principle you apply. Each leaf is `principle
 
 ## Subagents
 
-Use `subagent_type: "chipemu:emu-agent"` for any agent you spawn inside a playbook step. Routed skills (`swarm`, `interrogate-spec`, `spec-auditor` reviews) set their own type. Respect it.
+Use `subagent_type: "eac:emu-agent"` for any agent you spawn inside a playbook step. Routed skills (`swarm`, `interrogate-spec`, `spec-auditor` reviews) set their own type. Respect it.
 
-Defaults for every `Agent` call: background, file pointers instead of pasted content, and an explicit model per role. `setup-chipemu` writes `~/.claude/rules/chipemu.md`. Its role lines override these defaults. A role with no line keeps its default.
+Defaults for every `Agent` call: background, file pointers instead of pasted content, and an explicit model per role. `setup` writes `~/.claude/rules/eac.md`. Its role lines override these defaults. A role with no line keeps its default.
 
 - Spec extraction, modelling, firmware and runtime code: `opus`, effort `xhigh`.
 - Mechanical work (one IP file from a clean table, test boilerplate): `opus`, effort `high`.
@@ -82,4 +83,4 @@ Short declarative sentences. Lead with what changed for the user: what boots, wh
 
 Match the task to a playbook and open `playbooks/<title>.md` (title in kebab case). Copy its steps into the todo list first, verbatim. A task no playbook fits: write the playbook first (phases, done check, evidence), show it in your first reply, then run it.
 
-New chip, Add an IP block, Spec revision, Firmware bring-up, Firmware bug, Board device, Regression suite, Investigation, Silicon correlation, Extend the runtime.
+New chip, Add an IP block, Spec revision, Firmware bring-up, Firmware bug, Board device, Regression suite, RTL cross-check, Investigation, Silicon correlation, Extend the runtime.

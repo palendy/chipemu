@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Download ST's public STM32F4-Discovery sources at pinned versions.
 
-Nothing here is written by chipemu: the examples, HAL, CMSIS headers,
+Nothing here is written by eac: the examples, HAL, CMSIS headers,
 startup file, linker scripts and the SVD all come from ST / Arm repositories
 and are used unmodified. They are fetched (not committed) so their own
 licences stay with them.

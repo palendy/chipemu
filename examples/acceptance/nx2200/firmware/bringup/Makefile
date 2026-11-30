@@ -1,7 +1,7 @@
-# NX2200 bring-up firmware. Built through `chipemu build`, which regenerates
+# NX2200 bring-up firmware. Built through `eac build`, which regenerates
 # the register header and passes TOOLCHAIN_PATH, CHIP and CHIP_INC (its directory).
 CHIP     ?= nx2200
-CHIP_INC ?= build/chipemu
+CHIP_INC ?= build/eac
 OUT      ?= build
 TP       := $(if $(TOOLCHAIN_PATH),$(TOOLCHAIN_PATH)/,)
 CC       := $(TP)arm-none-eabi-gcc

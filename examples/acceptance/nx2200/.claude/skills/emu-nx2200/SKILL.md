@@ -1,19 +1,19 @@
 ---
 name: emu-nx2200
-description: "Launch, check, drive and observe the NX2200 (Cortex-M33) emulator with the bring-up firmware in firmware/bringup on the virtual NX2200-EVK board. Use when building, running, testing or debugging NX2200 firmware on chipemu, or when chip.yaml or ip/nx_*.yaml changed."
+description: "Launch, check, drive and observe the NX2200 (Cortex-M33) emulator with the bring-up firmware in firmware/bringup on the virtual NX2200-EVK board. Use when building, running, testing or debugging NX2200 firmware on EAC, or when chip.yaml or ip/nx_*.yaml changed."
 ---
 
-# NX2200 on chipemu
+# NX2200 on EAC
 
-All paths are relative to the repository root. The chip is `chip.yaml` + `ip/nx_*.yaml`, written from `docs/NX2200-datasheet.md` rev 0.7. The firmware project is `firmware/bringup` (GCC, `arm-none-eabi-gcc -mcpu=cortex-m33`). Run every `chipemu` project command from `firmware/bringup` (it finds `chipemu.yaml` there) or pass `-p firmware/bringup/chipemu.yaml`.
+All paths are relative to the repository root. The chip is `chip.yaml` + `ip/nx_*.yaml`, written from `docs/NX2200-datasheet.md` rev 0.7. The firmware project is `firmware/bringup` (GCC, `arm-none-eabi-gcc -mcpu=cortex-m33`). Run every `eac` project command from `firmware/bringup` (it finds `eac.yaml` there) or pass `-p firmware/bringup/eac.yaml`.
 
-Never edit `build/`, `firmware/bringup/build/chipemu/` (`chip.emu.json`, `nx2200_regs.h`, `model-report.md`, `renode/`). Change the YAML; `chipemu build` regenerates them.
+Never edit `build/`, `firmware/bringup/build/eac/` (`chip.emu.json`, `nx2200_regs.h`, `model-report.md`, `renode/`). Change the YAML; `eac build` regenerates them.
 
 ## Doctor
 
 ```
-chipemu doctor                 # last line must be OK
-chipemu validate chip.yaml     # must end "OK: nx2200 - 5 peripherals, 0 errors, 3 warnings, 22 assumptions"
+eac doctor                 # last line must be OK
+eac validate chip.yaml     # must end "OK: nx2200 - 5 peripherals, 0 errors, 3 warnings, 22 assumptions"
 ```
 
 The 3 warnings are deliberate unbound roles (`tx_ready`, `periodic`, `prescale`); see Gotchas.
@@ -22,11 +22,11 @@ The 3 warnings are deliberate unbound roles (`tx_ready`, `periodic`, `prescale`)
 
 ```
 cd firmware/bringup
-chipemu build                  # regenerates the header, then make -> build/fw.elf
-chipemu flash                  # "downloaded fw.elf -> FLASH @0x00000000"
-chipemu run --timeout 2        # console on the terminal; omit --timeout to stay attached
-chipemu run --trace --timeout 2   # every register access on stderr
-chipemu debug                  # halted at reset, GDB server on :1234
+eac build                  # regenerates the header, then make -> build/fw.elf
+eac flash                  # "downloaded fw.elf -> FLASH @0x00000000"
+eac run --timeout 2        # console on the terminal; omit --timeout to stay attached
+eac run --trace --timeout 2   # every register access on stderr
+eac debug                  # halted at reset, GDB server on :1234
 ```
 
 Ready means this on the console:
@@ -45,8 +45,8 @@ tick=1 LED1=1
 
 ```
 cd firmware/bringup
-chipemu test -v                          # 6 tests, expect "6 passed"
-chipemu test tests/test_2_tick.py -v     # one step
+eac test -v                          # 6 tests, expect "6 passed"
+eac test tests/test_2_tick.py -v     # one step
 ```
 
 Tests are numbered in bring-up order: `test_1_console`, `test_2_tick`, `test_3_twi`, `test_4_trace`. If an early one fails, fix it before reading later failures.
@@ -56,7 +56,7 @@ Tests are numbered in bring-up order: `test_1_console`, `test_2_tick`, `test_3_t
 The firmware has no shell. Drive it through the board in `firmware/bringup/devices.py`:
 
 ```python
-from chipemu.host import Emulator
+from eac.host import Emulator
 
 def test_example(project):
     devs = project.devices()             # {"TWI0": [EvkTempSensor], "PORT0": GPIOPort}
@@ -77,14 +77,14 @@ Leave `"TWI0"` out of the devices dict to get an empty bus (address NACK).
 
 ## Evidence
 
-- `chipemu test -v` output: paste it whole. Each test prints the console line or device state it checked.
+- `eac test -v` output: paste it whole. Each test prints the console line or device state it checked.
 - `firmware/bringup/evidence/trace.log`: full register trace, rewritten by `test_4_trace`. Grep it for `unmodelled`; there must be no hit.
 - Device state: `sensor.log` (bus sequence) and `port.history` / `port.toggles(5)`.
-- Spec decisions: `decisions.tsv`. Open assumptions: `build/model-report.md` after `chipemu gen chip.yaml -o build`.
+- Spec decisions: `decisions.tsv`. Open assumptions: `build/model-report.md` after `eac gen chip.yaml -o build`.
 
 ## Cleanup
 
-The emulator is a child of the test or of `chipemu run` and stops with it. Do not kill QEMU processes globally. `build/` and `firmware/bringup/build/` may be deleted. Keep `firmware/bringup/evidence/` and `decisions.tsv`.
+The emulator is a child of the test or of `eac run` and stops with it. Do not kill QEMU processes globally. `build/` and `firmware/bringup/build/` may be deleted. Keep `firmware/bringup/evidence/` and `decisions.tsv`.
 
 ## Gotchas
 

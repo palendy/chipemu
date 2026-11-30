@@ -1,0 +1,23 @@
+// RS3100 peripheral subsystem file list (paths relative to this file)
++incdir+ip/uart16550/rtl/verilog
++incdir+ip/i2c/rtl/verilog
++incdir+ip/gpio/rtl/verilog
++incdir+.
+ip/uart16550/rtl/verilog/uart_top.v
+ip/uart16550/rtl/verilog/uart_wb.v
+ip/uart16550/rtl/verilog/uart_regs.v
+ip/uart16550/rtl/verilog/uart_transmitter.v
+ip/uart16550/rtl/verilog/uart_receiver.v
+ip/uart16550/rtl/verilog/uart_tfifo.v
+ip/uart16550/rtl/verilog/uart_rfifo.v
+ip/uart16550/rtl/verilog/uart_sync_flops.v
+ip/uart16550/rtl/verilog/raminfr.v
+ip/i2c/rtl/verilog/i2c_master_top.v
+ip/i2c/rtl/verilog/i2c_master_byte_ctrl.v
+ip/i2c/rtl/verilog/i2c_master_bit_ctrl.v
+ip/simple_spi/rtl/verilog/simple_spi_top.v
+ip/simple_spi/rtl/verilog/fifo4.v
+ip/gpio/rtl/verilog/gpio_top.v
+rs3100_sysctrl.v
+rs3100_timer.v
+rs3100_periph.v

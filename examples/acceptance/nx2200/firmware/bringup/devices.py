@@ -1,9 +1,9 @@
 """NX2200-EVK virtual board (docs/NX2200-datasheet.md rev 0.7, section 9).
 
-`chipemu run` / `chipemu test` call make_devices(); the emulator forwards the
+`eac run` / `eac test` call make_devices(); the emulator forwards the
 firmware's TWI0 bus operations and PORT0 pin changes to these objects.
 """
-from chipemu.host.devices import GPIOPort, I2CRegisterDevice
+from eac.host.devices import GPIOPort, I2CRegisterDevice
 
 LED1_PIN = 5       # DS section 9: LED1 on PORT0 pin 5 (active high)
 BUTTON_PIN = 2     # DS section 9: user button on PORT0 pin 2 (high when pressed)
