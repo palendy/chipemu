@@ -16,7 +16,7 @@ The emulator is only as good as its model. When RTL exists, the same firmware ru
 
 ## Record
 
-`eac test --record` (QEMU backend) writes `build/eac/cosim/traces/<test>.jsonl` per test. Record the regression suite that already passes; cosim checks the emulator, the tests check the firmware.
+`eac test --record` (QEMU or Renode backend) writes `build/eac/cosim/traces/<test>.jsonl` per test. Record the regression suite that already passes; cosim checks the emulator, the tests check the firmware.
 
 ## Replay
 

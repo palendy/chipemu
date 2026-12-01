@@ -4,7 +4,7 @@
 그대로 재생해, 에뮬레이터가 RTL과 같은 값과 같은 핀 신호를 내는지 확인합니다.
 
 ```bash
-eac test --record        # 테스트마다 레지스터 접근, 인터럽트, GPIO, 버스 트랜잭션 기록 (QEMU)
+eac test --record        # 테스트마다 레지스터 접근, 인터럽트, GPIO, 버스 트랜잭션 기록 (QEMU, Renode 둘 다: --backend renode)
 eac cosim                # 기록을 RTL에 재생 (cocotb + Icarus, --sim verilator 가능)
 ```
 

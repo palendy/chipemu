@@ -134,7 +134,7 @@ Claude Code 안에서는 `/eac:emu-mode <할 일>` 하나만 기억하면 됩니
 | `eac build` 안전장치 | 없는 컴파일러는 실행 파일 이름으로 알려 줌. `TOOLCHAIN`을 무시하는 Makefile이나 남은 오브젝트로 엉뚱한 컴파일러 이미지가 나오면 실패 처리 |
 | 칩 정의로 새로 표현되는 것 | NVIC 우선순위 비트, MPU 유무, 읽으면 0인 미매핑 창(`kind: raz`), 레지스터 쓰기 소프트웨어 리셋(키, 원인 비트, 전원 리셋에만 지워지는 레지스터) |
 | RS3100에 반영 | RTL대로 3비트 우선순위, MPU 없음, 0x4000_6000~ 미매핑 창 읽기 0, SWRST 키 리셋 후 RSTSTAT.SW=1, SCRATCH 유지. QEMU/Renode 양쪽 확인 |
-| cosim 기록 | Renode 실행기에서도 `eac test --record` 가능. Renode 기록으로도 RS3100 cosim MATCH |
+| cosim 기록 | Renode 실행기에서도 `eac test --record` 가능. Renode 기록으로 RS3100 cosim 11/11 MATCH |
 | Renode Cortex-A7 | Renode에 A7 타입이 없어 실패하던 것을 같은 아키텍처 코어로 실행하도록 수정 |
 
 회사에서 실제 armclang/armcc로 마지막 확인 한 번: `python scripts/compiler_check.py --toolchain armclang

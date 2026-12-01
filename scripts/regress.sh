@@ -23,7 +23,8 @@ run() {   # run <label> <dir> <command...>
   if (cd "$dir" && "$@") >"$WORK/log.txt" 2>&1; then
     pass=$((pass + 1)); echo "ok    $label"
   else
-    fail=$((fail + 1)); failed+=("$label"); echo "FAIL  $label"; tail -20 "$WORK/log.txt" | sed 's/^/      /'
+    fail=$((fail + 1)); failed+=("$label"); echo "FAIL  $label"
+    grep -E "^(FAIL|ERROR) " "$WORK/log.txt" | sed 's/^/      /'; tail -20 "$WORK/log.txt" | sed 's/^/      /'
   fi
 }
 
