@@ -11,6 +11,7 @@ licences stay with them.
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -46,13 +47,20 @@ CHIP_VENDOR = os.path.join(HERE, "..", "..", "chips", "stm32f407", "vendor")
 def get(url, dest, optional=False):
     if os.path.exists(dest):
         return True
-    try:
-        with urllib.request.urlopen(url, timeout=60) as r:
-            data = r.read()
-    except urllib.error.HTTPError as e:
-        if optional and e.code == 404:
-            return False
-        sys.exit(f"fetch failed: {url}: {e}")
+    for attempt in range(5):   # GitHub raw answers 5xx now and then
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                data = r.read()
+            break
+        except urllib.error.HTTPError as e:
+            if optional and e.code == 404:
+                return False
+            if e.code < 500 or attempt == 4:
+                sys.exit(f"fetch failed: {url}: {e}")
+        except urllib.error.URLError as e:
+            if attempt == 4:
+                sys.exit(f"fetch failed: {url}: {e}")
+        time.sleep(2 ** attempt)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     with open(dest, "wb") as f:
         f.write(data)
