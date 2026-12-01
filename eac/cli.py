@@ -163,6 +163,15 @@ TOOLCHAINS = {
 }
 
 
+def _make_path(path, cwd):
+    """A path make can include on every host: relative with '/' (MSYS make on Windows does
+    not take drive-letter paths), absolute only when it is on another drive."""
+    try:
+        return os.path.relpath(path, cwd).replace(os.sep, "/")
+    except ValueError:
+        return path.replace(os.sep, "/")
+
+
 def cmd_new_fw(a):
     from . import scaffold
     chip = spec.load(a.chip)
@@ -210,7 +219,7 @@ def cmd_build(a):
         return 2
     cmd = shlex.split(pr.cfg.get("build", "make")) + [
         f"TOOLCHAIN={tc}", f"TOOLCHAIN_PATH={tpath}", f"CHIP_INC={out}",
-        f"CHIP={emu['name']}", "EAC_MK=" + TOOLCHAIN_MK.replace(os.sep, "/")]
+        f"CHIP={emu['name']}", "EAC_MK=" + _make_path(TOOLCHAIN_MK, pr.dir)]
     print("$ " + " ".join(cmd))
     r = subprocess.run(cmd, cwd=pr.dir)
     if r.returncode:
@@ -354,20 +363,84 @@ def cmd_cosim(a):
         return 2
 
 
+_PY_CHECK = r"""
+import importlib, sys
+ok = False
+for pkg in ("distlib", "pip._vendor.distlib"):
+    try:
+        importlib.import_module(pkg + ".scripts")
+        ok = hasattr(importlib.import_module(pkg + ".version"), "LegacyMatcher")
+    except ImportError:
+        continue
+    if ok:
+        break
+if ok and sys.argv[1] == "meson":
+    try:
+        import mesonbuild  # noqa
+    except ImportError:
+        ok = False
+sys.exit(0 if ok else 1)
+"""
+
+
+def _configure_python(src):
+    """A Python that QEMU 8.2's configure can use: it imports distlib (scripts + version with
+    LegacyMatcher; pip >= 24.1 vendors only part of it) and, when the source has no bundled
+    meson wheel (Debian's +ds tarball strips python/wheels), the meson package."""
+    need = "meson" if not glob.glob(os.path.join(src, "python", "wheels", "meson-*.whl")) else "-"
+    cands = [sys.executable] + [p for p in ("/usr/bin/python3",) if os.path.exists(p) and p != sys.executable]
+    for py in cands:
+        if subprocess.call([py, "-c", _PY_CHECK, need], stderr=subprocess.DEVNULL) == 0:
+            return py
+    pkgs = ["distlib>=0.3.6,<0.4"] + (["meson==1.2.3"] if need == "meson" else [])
+    print(f"QEMU's configure needs {' and '.join(pkgs)} in its Python; installing into {sys.executable}")
+    if subprocess.call([sys.executable, "-m", "pip", "install", "-q", *pkgs]) == 0 and \
+            subprocess.call([sys.executable, "-c", _PY_CHECK, need]) == 0:
+        return sys.executable
+    return None
+
+
 def cmd_setup_qemu(a):
     src = os.path.abspath(a.qemu_src)
+    if not os.path.exists(os.path.join(src, "configure")):
+        print(f"error: {src} is not a QEMU source tree (no configure). Use the QEMU 8.2.x release "
+              "tarball or `apt-get source qemu` (Ubuntu 24.04).", file=sys.stderr)
+        return 2
     win = sys.platform == "win32"        # MSYS2/MinGW Python on Windows
     sh = ["sh"] if win else []
+    missing = [t for t in ("ninja", "pkg-config", "make") if not shutil.which(t)]
+    if missing:
+        print(f"error: {', '.join(missing)} not found. Build dependencies (Ubuntu): sudo apt-get install "
+              "ninja-build meson pkg-config libglib2.0-dev libpixman-1-dev libfdt-dev flex bison "
+              "python3-venv; Windows: see /eac:setup", file=sys.stderr)
+        return 2
+    py = None if win else _configure_python(src)
+    if not win and py is None:
+        print('error: no Python here can run QEMU\'s configure. Run `pip install "distlib<0.4" '
+              'meson==1.2.3` (or use the QEMU release tarball, which bundles meson) and retry.',
+              file=sys.stderr)
+        return 2
     subprocess.check_call(sh + [os.path.join(ROOT, "runtime", "qemu", "install.sh"), src])
     b = os.path.join(src, "build")
-    if not os.path.exists(os.path.join(b, "build.ninja")):
-        os.makedirs(b, exist_ok=True)
-        subprocess.check_call(sh + ["../configure", "--target-list=aarch64-softmmu",
-                               "--without-default-features", "--disable-docs",
-                               "--disable-werror", "--disable-install-blobs",
-                               "--enable-fdt=system"], cwd=b)
-    exe = "qemu-system-aarch64" + (".exe" if win else "")
-    subprocess.check_call(["ninja", f"-j{os.cpu_count() or 4}", exe], cwd=b)
+    try:
+        if not os.path.exists(os.path.join(b, "build.ninja")):
+            os.makedirs(b, exist_ok=True)
+            subprocess.check_call(sh + ["../configure", "--target-list=aarch64-softmmu"]
+                                  + ([] if win else [f"--python={py}"]) + [
+                                   "--without-default-features", "--disable-docs",
+                                   "--disable-werror", "--disable-install-blobs",
+                                   "--enable-fdt=system"], cwd=b)
+        exe = "qemu-system-aarch64" + (".exe" if win else "")
+        subprocess.check_call(["ninja", f"-j{os.cpu_count() or 4}", exe], cwd=b)
+    except subprocess.CalledProcessError as ex:
+        step = "configure" if "configure" in " ".join(map(str, ex.cmd)) else "build"
+        print(f"error: QEMU {step} failed (exit {ex.returncode}); the reason is in the output above"
+              + (f" and in {os.path.join(b, 'meson-logs', 'meson-log.txt')}" if step == "configure" else "")
+              + ". Missing development packages are the usual cause (see /eac:setup). "
+              "Fix it and run the same command again.", file=sys.stderr)
+        if step == "configure" and os.path.isdir(b) and not os.path.exists(os.path.join(b, "build.ninja")):
+            shutil.rmtree(b, ignore_errors=True)
+        return 1
     q = os.path.join(b, exe)
     cfg = em.load_config()
     cfg["qemu"] = q
@@ -464,6 +537,11 @@ def cmd_doctor(a):
     except Exception as ex:
         print(f"qemu         MISSING: {ex}")
         ok = False
+    try:
+        print(f"{'renode':<12} {em.find_renode()}")
+    except RuntimeError:
+        print(f"{'renode':<12} - (optional second emulator: Renode 1.15 portable; set EAC_RENODE "
+              f"or \"renode\" in {em.CONFIG})")
     for label, names in (("gcc (M/A32)", ["arm-none-eabi-gcc"]),
                          ("gcc (A64)", ["aarch64-none-elf-gcc", "aarch64-linux-gnu-gcc"]),
                          ("armclang", ["armclang"]), ("armcc", ["armcc"]), ("armlink", ["armlink"]),

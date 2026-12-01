@@ -815,11 +815,16 @@ namespace Antmicro.Renode.Peripherals.Eac
                     var p = Environment.GetEnvironmentVariable("EAC_TRACE_FILE");
                     if(!string.IsNullOrEmpty(p))
                     {
-                        recFile = new System.IO.StreamWriter(p, true) { AutoFlush = true };
+                        var fs = new System.IO.FileStream(p, System.IO.FileMode.Append, System.IO.FileAccess.Write,
+                                                          System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
+                        recFile = new System.IO.StreamWriter(fs) { AutoFlush = true };
                     }
                 }
                 if(recFile == null) return;
                 var ns = (long)(machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds * 1e9);
+                // the bridge (Python) appends device transactions to the same file while this
+                // runtime waits for it; .NET has no O_APPEND, so go to the real end every time
+                recFile.BaseStream.Seek(0, System.IO.SeekOrigin.End);
                 recFile.Write("{\"ns\":" + ns + "," + body + "}\n");
             }
         }

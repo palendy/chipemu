@@ -17,7 +17,7 @@ Run `eac doctor`. It reports the CLI version, the QEMU binary and whether it has
 
 No QEMU with the `eac` machine:
 
-- Linux: QEMU 8.2.x source (`apt-get source qemu` on Ubuntu 24.04, or the 8.2 release tarball), build deps (`ninja-build meson libglib2.0-dev libpixman-1-dev libfdt-dev flex bison python3-venv pkg-config`), then `eac setup-qemu --qemu-src <dir>`. About 10 minutes on 4 cores; incremental after that.
+- Linux: QEMU 8.2.x source (`apt-get source qemu` on Ubuntu 24.04, or the 8.2 release tarball; not Debian's bare `+ds.orig` tarball, which lacks pc-bios files), build deps (`ninja-build meson libglib2.0-dev libpixman-1-dev libfdt-dev flex bison python3-venv pkg-config`), then `eac setup-qemu --qemu-src <dir>`. About 10 minutes on 4 cores; incremental after that. `setup-qemu` checks the build tools and the Python packages QEMU's configure needs (distlib, meson) and installs them or uses the system Python when eac lives in a venv.
 - Windows: build under MSYS2 MINGW64 with the same `runtime/qemu/install.sh` + configure flags (`--target-list=aarch64-softmmu --without-default-features --disable-docs --disable-werror --disable-install-blobs`), then set `qemu` in `%USERPROFILE%\.eac\config.json`. `.github/workflows/ci.yml` (job `windows`) is the tested recipe: it builds QEMU this way and runs the Cortex-M examples.
 - A team: build once, share the binary path, and set `EAC_QEMU` per machine.
 
