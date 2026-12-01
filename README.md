@@ -136,6 +136,8 @@ Claude Code 안에서는 `/eac:emu-mode <할 일>` 하나만 기억하면 됩니
 | RS3100에 반영 | RTL대로 3비트 우선순위, MPU 없음, 0x4000_6000~ 미매핑 창 읽기 0, SWRST 키 리셋 후 RSTSTAT.SW=1, SCRATCH 유지. QEMU/Renode 양쪽 확인 |
 | cosim 기록 | Renode 실행기에서도 `eac test --record` 가능. Renode 기록으로 RS3100 cosim 11/11 MATCH |
 | Renode Cortex-A7 | Renode에 A7 타입이 없어 실패하던 것을 같은 아키텍처 코어로 실행하도록 수정 |
+| 새 사용자 재현 | 플러그인만 가진 새 Claude 세션이 RS3100용 armclang 펌웨어(배너, 타이머 IRQ LED, SWRST)를 `eac new-fw`부터 만들어 QEMU/Renode 3/3, 고장 펌웨어 11/11 검출, RTL cosim 3/3 MATCH (125턴, 사람 개입 없음) |
+| 그 재현이 찾은 것 (수정) | Renode가 SWRST 쓰기 뒤 명령을 더 실행함 → 쓰기 즉시 CPU 정지. 기록에 시스템 리셋 표시, 리셋 생성기 없는 cosim top은 리포트가 원인을 짚음. 모든 블록에 `<P>_CLOCK_HZ`. new-fw가 16550 분주비를 설정 |
 
 회사에서 실제 armclang/armcc로 마지막 확인 한 번: `python scripts/compiler_check.py --toolchain armclang
 --toolchain-path <bin>` (예제 3개와 `eac new-fw` 펌웨어 3개를 그 컴파일러로 빌드하고 테스트, 결과 파일 생성).
