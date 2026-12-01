@@ -230,6 +230,9 @@ class Emulator:
         with open(repl, "w") as f:
             f.write(files[f"{emu['name']}.repl"])
         self.bridge = Bridge(self.devices)
+        # Renode prints its monitor prompt without a newline, so the next line on the
+        # same stream (a trace line, a log line) can start with "(name) ".
+        self._prompt = re.compile(r"^(?:\((?:monitor|%s)\) )+" % re.escape(emu["name"]))
         self._host_models(emu)
         self.env = {"EAC_BRIDGE_PORT": str(self.bridge.port),
                     "EAC_ASYNC_PORT": str(self.bridge.async_port)}
@@ -326,7 +329,9 @@ class Emulator:
 
     def _pump(self):
         for ln in self.proc.stdout:
-            s = ln.decode("utf-8", "replace").rstrip()
+            raw = s = ln.decode("utf-8", "replace").rstrip()
+            if getattr(self, "_prompt", None) is not None:
+                s = self._prompt.sub("", s)
             self.stderr_lines.append(s)
             if "Starting emulation" in s:
                 self._running.set()
@@ -335,7 +340,8 @@ class Emulator:
             if "terminating on signal" in s:
                 continue
             if self.backend == "renode" and not self.echo and (
-                    "[INFO]" in s or "[DEBUG]" in s or s.startswith(("Renode,", "(monitor)", "(", "Renode is quitting"))
+                    "[INFO]" in s or "[DEBUG]" in s or raw.startswith(("Renode,", "(monitor)", "Renode is quitting"))
+                    or (raw != s and not s.startswith("[eac]"))
                     or "collapse-repeated-log-entries" in s or not s.strip()):
                 continue
             if self.echo or not s.startswith("[eac]"):

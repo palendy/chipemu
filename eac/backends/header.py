@@ -40,8 +40,12 @@ def generate(chip: dict, emu: dict) -> str:
         if "irq" in p:
             kind = "NVIC IRQn" if emu["cpu"]["family"] == "m" else "GIC INTID"
             L.append(f"#define {P}_IRQn {p['irq']}  /* {kind} */")
-        if "clock_hz" in p:
-            L.append(f"#define {P}_CLOCK_HZ {p['clock_hz']}u")
+        hz = p.get("clock_hz", src.get("clock_hz"))   # every block that names its clock
+        if hz is not None:
+            try:
+                L.append(f"#define {P}_CLOCK_HZ {parse_int(hz, P)}u")
+            except Exception:   # a bad value is reported by eac validate
+                pass
         L += _reg_macros(P, src, with_access=True)
         L.append("")
         ip = p.get("ip")

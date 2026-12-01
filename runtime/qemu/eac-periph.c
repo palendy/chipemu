@@ -952,6 +952,7 @@ static void ce_write_inner(CEPeriphState *s, hwaddr off, uint64_t val64,
             fprintf(stderr, "[eac] %s %s: system reset requested\n", s->d->name, r->name);
         }
         s->cause_pending = s->d->reset_cause.reg1 != 0;
+        ce_rec("\"t\":\"x\",\"p\":\"%s\"", s->d->name);   /* system reset (eac cosim) */
         qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
     }
 

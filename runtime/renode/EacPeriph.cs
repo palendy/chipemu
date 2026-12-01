@@ -963,7 +963,16 @@ namespace Antmicro.Renode.Peripherals.Eac
                 {
                     if(trace) Console.Error.WriteLine($"[eac] {PeriphName} {regs[idx].Name}: system reset requested");
                     causePending = resetCause.Bound;
+                    Rec($"\"t\":\"x\",\"p\":\"{PeriphName}\"");   // system reset (eac cosim)
                     machine.RequestReset();
+                    // RequestReset acts at the next synchronisation point; the chip resets
+                    // within clocks of the write. Halt the CPU so no instruction after the
+                    // write runs; Reset() below lets it go again.
+                    if(machine.SystemBus.TryGetCurrentCPU(out var rcpu))
+                    {
+                        rcpu.IsHalted = true;
+                        haltedCpu = rcpu;
+                    }
                 }
                 switch(model)
                 {
@@ -1024,6 +1033,11 @@ namespace Antmicro.Renode.Peripherals.Eac
                     causePending = false;
                 }
                 porDone = true;
+                if(haltedCpu != null)
+                {
+                    haltedCpu.IsHalted = false;
+                    haltedCpu = null;
+                }
                 rxFifo.Clear();
                 if(timer != null)
                 {
@@ -1064,6 +1078,7 @@ namespace Antmicro.Renode.Peripherals.Eac
         Bind sysreset, resetCause;
         bool[] lineLevel;
         bool sysresetKeyed, causePending, porDone;
+        Antmicro.Renode.Peripherals.CPU.ICPU haltedCpu;
         uint sysresetKey;
         int regShift;
         byte nsIer, nsLcr, nsMcr, nsScr, nsDll, nsDlm, nsFcr;

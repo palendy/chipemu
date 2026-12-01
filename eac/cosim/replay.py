@@ -586,6 +586,7 @@ async def replay(dut):
     known = {}
     raise_times = collections.defaultdict(list)
     started = False
+    sysreset_at = None
     for n, e in enumerate(events):
         if n % 500 == 0 or debug:
             log.info("event %d/%d, %d mismatches %s", n, len(events), len(rep.d["mismatches"]),
@@ -603,6 +604,14 @@ async def replay(dut):
             await reset()
             started = True
         if t == "b":
+            continue
+        if t == "x":
+            # the firmware asked for a system reset; the RTL must reset itself here
+            sysreset_at = n
+            rep.note(f"the recording has a system reset requested through {e.get('p')} (event {n}). "
+                     "The RTL resets itself only if the simulation top contains the chip's reset "
+                     "generator; when rtl.top takes the reset as an input, give cosim a wrapper top "
+                     "that adds it (docs/guide/07-check-against-rtl.md, software reset)")
             continue
         p = periphs.get(e.get("p"))
         if t == "w":
@@ -699,7 +708,9 @@ async def replay(dut):
             else:
                 known[key] = kb | diff
                 rep.mismatch(n, "read", key, emu=f"0x{e['v']:x}", rtl=f"0x{v:x}",
-                             note=f"bits 0x{diff:x} differ after {waited} cycles")
+                             note=f"bits 0x{diff:x} differ after {waited} cycles"
+                             + (f"; after the system reset at event {sysreset_at}: did the RTL reset?"
+                                if sysreset_at is not None else ""))
             continue
         if t == "i":
             lines = irqs.get(e["p"])

@@ -47,6 +47,16 @@ chip.yaml의 `rtl:` 절에 RTL을 어떻게 구동할지 적습니다. 형식은
 | 펌웨어가 RTL이 하지 않는 동작에 기대고 있음 | 펌웨어. 그리고 옛 펌웨어가 에뮬레이터에서도 실패하도록 모델을 RTL처럼 맞춤 |
 | RTL이 설계 문서와 다름 | RTL 담당자에게 근거와 함께 전달 |
 
+### 소프트웨어 리셋
+
+펌웨어가 `system_reset` 레지스터로 칩을 리셋하면 기록에 그 지점이 남고, 리포트 notes에 표시됩니다.
+RTL도 그 지점에서 스스로 리셋되어야 대조가 맞습니다.
+
+- 주변장치 서브시스템이 리셋을 입력으로만 받고 리셋 생성기가 CPU 쪽 top에 있으면, cosim 전용 wrapper가 필요합니다.
+- wrapper에는 서브시스템과 리셋 생성기 사본을 넣고, CPU 쪽 요청은 0으로 묶습니다. 이를 `cosim/` 아래에 두고 `rtl.top`으로 지정합니다.
+- 칩 RTL은 고치지 않습니다.
+- wrapper 없이 돌리면, 리셋 뒤 읽기가 "after the system reset at event N: did the RTL reset?"라는 DIFF로 나옵니다.
+
 ## 예: RS3100
 
 [`examples/rtl/rs3100`](../../examples/rtl/rs3100/)은 RTL과 보드 문서만 있는 Cortex-M3 칩입니다.

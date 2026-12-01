@@ -75,6 +75,14 @@ def _console(emu):
     elif p["model"] == "ns16550":
         sh = p.get("reg_shift", 0)
         t = "uint8_t" if sh == 0 else "uint32_t"
+        r = lambda i: f"*(volatile {t} *)({n}_BASE + 0x{i << sh:X}u)"
+        init += [f"#ifdef {n}_CLOCK_HZ   /* 115200 8N1; the emulator ignores the divisor, silicon and RTL do not */",
+                 f"    {{ uint32_t d = ({n}_CLOCK_HZ + 8u * 115200u) / (16u * 115200u);",
+                 f"      {r(3)} = 0x83u;   /* LCR: DLAB, 8 bits */",
+                 f"      {r(0)} = (uint8_t)d;   /* DLL */",
+                 f"      {r(1)} = (uint8_t)(d >> 8);   /* DLM */",
+                 f"      {r(3)} = 0x03u; }}   /* LCR: 8N1 */",
+                 "#endif"]
         put = (f"    while (!(*(volatile {t} *)({n}_BASE + 0x{5 << sh:X}u) & 0x20u))   /* LSR.THRE */\n"
                f"        ;\n"
                f"    *(volatile {t} *)({n}_BASE + 0x0u) = (uint8_t)c;            /* THR */\n")

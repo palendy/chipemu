@@ -12,7 +12,8 @@ The emulator is only as good as its model. When RTL exists, the same firmware ru
 
 1. Find the module whose bus port the CPU drives (the peripheral subsystem, not the CPU top: the CPU is not simulated). Its file list goes in `rtl.files`; fetch third-party IP first.
 2. Write the `rtl:` section of chip.yaml (`../emu-mode/references/spec-format.md`, "RTL section"): clock port and frequency, reset ports and active levels, bus protocol and base, one IRQ line per peripheral, and pins for every UART, I2C, SPI and GPIO the tests use. Cite `file:line` for each port like any other spec value.
-3. Nothing to run yet? `eac doctor` must list cocotb and a simulator (setup step 4b).
+3. Firmware that uses a software reset (`system_reset` in chip.yaml): the recording marks the reset, and the RTL must reset itself there. If the subsystem takes its reset as an input and the reset generator sits in the CPU top, write a small simulation-only wrapper (subsystem + a copy of the reset generator, CPU-side requests tied off) under `cosim/`, list it in `rtl.files` and make it `rtl.top`. Never edit the chip RTL for this.
+4. Nothing to run yet? `eac doctor` must list cocotb and a simulator (setup step 4b).
 
 ## Record
 
